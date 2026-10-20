@@ -12,7 +12,9 @@ mismas metricas que train.py, para el modelo y para la persistencia
     uv run python src/evaluar_sombra.py
     uv run python src/evaluar_sombra.py --historico   # evalua las simulaciones de predict --historico
 
-Salidas: data/live/sombra/evaluacion.{md,json} (o data/live/historico/).
+Salidas: data/live/sombra/evaluacion.{md,json} (o data/live/historico/), y
+observado.parquet con los focos observados por celda y dia objetivo (lo
+usa drift.py para seguir el desempeno semana a semana).
 """
 import argparse
 import json
@@ -80,6 +82,8 @@ def main():
         return
 
     cerrado = observar(cerrado, a.historico)
+    cerrado[["fecha_objetivo", "cell_id", "focos_observados", "y"]].to_parquet(
+        base / "observado.parquet", index=False)
     n_dias, n_pos = cerrado["fecha_objetivo"].nunique(), int(cerrado["y"].sum())
     res = {"dias_evaluados": n_dias, "dias_pendientes": int(pendientes),
            "celdas_dia": len(cerrado), "celdas_dia_con_foco": n_pos}

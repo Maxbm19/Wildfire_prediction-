@@ -15,8 +15,10 @@ Por defecto usa los datos hasta AYER: asi todo lo que entra es observado
 
 Cada corrida escribe data/live/predicciones/<dia objetivo>.{csv,png} y
 agrega la prediccion al registro del modo sombra
-(data/live/sombra/predicciones.parquet) que evalua evaluar_sombra.py.
-Con --historico todo va a data/live/historico/ para no mezclarse.
+(data/live/sombra/predicciones.parquet) que evalua evaluar_sombra.py,
+y el vector completo de features a data/live/sombra/features.parquet
+(lo usa drift.py), marcando las celdas-dia con clima empalmado de
+Open-Meteo. Con --historico todo va a data/live/historico/ para no mezclarse.
 """
 import argparse
 import hashlib
@@ -78,13 +80,17 @@ def armar_features(t: date, historico: bool, factor_lluvia=None):
     info["power_hasta"] = str(validos[validos].index.max().date()) if validos.any() else None
     info["clima_dia_t"] = "power"
     info["empalme"] = {}
+    # celdas-dia con algun parametro llenado con Open-Meteo (el resto es POWER)
+    empalmado = pd.DataFrame(False, index=fechas, columns=celdas["cell_id"])
     if not historico and not validos.loc[pd.Timestamp(t)]:
         om = V.open_meteo(celdas[celdas["en_scz"]])
         for p in C.POWER_PARAMS:
             om_w = (om.pivot(index="fecha", columns="cell_id", values=p)
                       .reindex(index=fechas, columns=celdas["cell_id"]))
-            clima[p], _, info["empalme"][p] = V.empalmar(clima[p], om_w, p)
+            clima[p], llenado, info["empalme"][p] = V.empalmar(clima[p], om_w, p)
+            empalmado |= llenado
         info["clima_dia_t"] = "open-meteo (empalmado)"
+    info["fechas_empalmadas"] = [str(d.date()) for d in empalmado.index[empalmado[scz].any(axis=1)]]
 
     faltan = {p: float(clima[p].loc[pd.Timestamp(t), scz].isna().mean()) for p in C.POWER_PARAMS}
     faltan = {p: v for p, v in faltan.items() if v > 0}
@@ -92,7 +98,10 @@ def armar_features(t: date, historico: bool, factor_lluvia=None):
         raise SystemExit(f"falta clima para el dia {t} en {faltan} (fraccion de celdas)")
 
     F = features(clima, focos, focos_bbox, nlat, nlon)
-    return a_filas(F, [pd.Timestamp(t)], scz, celdas), info
+    filas = a_filas(F, [pd.Timestamp(t)], scz, celdas)
+    filas["dia_t_empalmado"] = filas["cell_id"].map(empalmado.loc[pd.Timestamp(t)]).astype(bool)
+    filas["dias_empalmados"] = filas["cell_id"].map(empalmado.sum()).astype("int16")
+    return filas, info
 
 
 def registrar(filas: pd.DataFrame, path):
@@ -128,7 +137,15 @@ def predecir(t: date, historico: bool, factor_lluvia=None):
     (carpeta / f"{objetivo}.json").write_text(json.dumps(info, indent=2, ensure_ascii=False, default=str))
     dibujar_riesgo(salida, poligono_scz(), carpeta / f"{objetivo}.png", umbral=umbral,
                    titulo=f"Riesgo de foco para {objetivo} (datos hasta {t})")
-    registrar(salida, (C.LIVE_HIST if historico else C.LIVE_SOMBRA) / "predicciones.parquet")
+    registro = C.LIVE_HIST if historico else C.LIVE_SOMBRA
+    registrar(salida, registro / "predicciones.parquet")
+    # vector completo que vio el modelo, para drift.py; dias_empalmados cuenta
+    # los dias de la ventana de clima llenados con Open-Meteo en esa celda
+    vector = filas[["cell_id"] + bst.feature_names + ["dia_t_empalmado", "dias_empalmados", "prob"]].copy()
+    vector.insert(0, "fecha_objetivo", pd.Timestamp(objetivo))
+    vector.insert(0, "fecha_datos", pd.Timestamp(t))
+    vector["modelo"] = version
+    registrar(vector, registro / "features.parquet")
 
     print(f"riesgo para {objetivo} (datos hasta {t}) | modelo {version} | umbral {umbral}")
     print(f"  focos hasta {info['focos_ultima_fecha']} {info['focos_por_fuente']}")
