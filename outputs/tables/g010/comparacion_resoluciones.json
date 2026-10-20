@@ -1,0 +1,95 @@
+{
+  "test": [
+    2024,
+    2025
+  ],
+  "resolucion_fina": "010",
+  "metricas": {
+    "foco en el cuadro de ~11 km": {
+      "modelo fino": {
+        "pr_auc": 0.5624,
+        "roc_auc": 0.9534,
+        "recall_top10": 0.8282,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0239,
+        "brier": 0.0148
+      },
+      "modelo 27 km repartido": {
+        "pr_auc": 0.3477,
+        "roc_auc": 0.9289,
+        "recall_top10": 0.7452,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0239,
+        "brier": 0.0388
+      },
+      "modelo base repartido": {
+        "pr_auc": 0.2406,
+        "roc_auc": 0.9087,
+        "recall_top10": 0.6709,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0239,
+        "brier": 0.1222
+      },
+      "persistencia 7d (cuadro)": {
+        "pr_auc": 0.375,
+        "roc_auc": 0.8457,
+        "recall_top10": 0.7368,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0239
+      }
+    },
+    "foco en el cuadro de ~27 km": {
+      "modelo 27 km": {
+        "pr_auc": 0.6669,
+        "roc_auc": 0.9361,
+        "recall_top10": 0.6713,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0813,
+        "brier": 0.0433
+      },
+      "modelo fino juntado": {
+        "pr_auc": 0.6255,
+        "roc_auc": 0.9265,
+        "recall_top10": 0.64,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0813,
+        "brier": 0.0473
+      }
+    },
+    "foco en la celda de 55 × 65 km": {
+      "modelo base": {
+        "pr_auc": 0.7841,
+        "roc_auc": 0.9287,
+        "recall_top10": 0.4712,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.0756
+      },
+      "modelo 27 km juntado": {
+        "pr_auc": 0.7665,
+        "roc_auc": 0.9229,
+        "recall_top10": 0.4603,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.0807
+      },
+      "modelo fino juntado": {
+        "pr_auc": 0.759,
+        "roc_auc": 0.9206,
+        "recall_top10": 0.4568,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.0844
+      }
+    }
+  },
+  "cuadros_finos_sin_celda_gruesa": {
+    "025": 0.0054,
+    "base": 0.0027
+  },
+  "celdas_gruesas_con_cuadros_finos": {
+    "010->025": 0.9877,
+    "025->base": 0.9848,
+    "010->base": 0.9924
+  }
+}

@@ -35,6 +35,7 @@ Las salidas quedan en `outputs/` (figuras y tablas de métricas) y el modelo en
 | `firms/viirs-snpp_{año}_Bolivia.csv` | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/country/), archivo anual por país (VIIRS S-NPP, 375 m, 2012–2025) |
 | `power/{PARAM}_{año}.csv` | [NASA POWER](https://power.larc.nasa.gov/), API diario **regional** (`community=AG`, grilla MERRA-2 de 0.5° × 0.625°) |
 | `geoBoundaries-BOL-ADM1_simplified.geojson` | [geoBoundaries](https://www.geoboundaries.org/) ADM1 de Bolivia (dominio público) |
+| `worldcover/worldcover_2021_{mosaico}_x8.tif` | [ESA WorldCover](https://esa-worldcover.org/) 2021 v200 (10 m, CC BY 4.0), bucket público de AWS; solo la grilla de ~11 km. Se baja la vista reducida ×8 (~75 m) de los 9 mosaicos de 3° que cubren el área |
 
 Limitaciones de las fuentes:
 
@@ -50,8 +51,9 @@ Limitaciones de las fuentes:
 
 ```
 limite ─┐
-firms ──┼─► dataset ─► train
-power ──┘
+firms ──┤
+power ──┼─► dataset ─► train ─► comparar   (comparar: solo grillas finas)
+(worldcover, solo WF_RES=010) ──┘
 ```
 
 | Paso | Script | Qué hace |
@@ -59,8 +61,10 @@ power ──┘
 | limite | `src/download_boundary.py` | Polígono de Santa Cruz |
 | firms | `src/download_firms.py` | Focos de calor anuales de Bolivia |
 | power | `src/download_power.py` | Clima diario para la grilla |
+| worldcover | `src/uso_suelo.py` | Uso de suelo (solo la grilla de ~11 km) |
 | dataset | `src/build_dataset.py` | Panel celda × día con features y target |
 | train | `src/train.py` | XGBoost + baselines, métricas y figuras |
+| comparar | `src/comparar_resoluciones.py` | Grilla fina contra las más gruesas, sobre la misma pregunta |
 
 Toda la configuración (área, años, parámetros, split, horizonte) está en
 `src/config.py`.
@@ -180,6 +184,78 @@ cubre el 63 % de los cuadros-día con fuego. Tabla completa en
 Por ahora la grilla fina es **solo para entrenar y simular** (`predict.py
 --historico`): en vivo frena, porque el control de calidad de POWER y el empalme
 con Open-Meteo están validados en la grilla base.
+
+### Cuadros de ~11 km (experimento)
+
+```bash
+uv run snakemake -c1 && WF_RES=025 uv run snakemake -c1   # antes: la comparación usa esos dos modelos
+WF_RES=010 uv run snakemake -c1                            # productos en carpetas g010/
+WF_RES=010 PORT=8052 uv run python src/app.py
+```
+
+`WF_RES=010` arma cuadros de 0,1° × 0,1° (~11 × 11 km): **3.324 cuadros** y
+17 millones de filas (2,05 % con fuego). Tarda ~15 min en una Mac de 8 GB
+(dataset 2 min, modelo 12 min) y reusa los crudos de siempre. Qué tiene de
+nuevo, además de contar los focos a esa escala:
+
+- **Uso de suelo con detalle real**: la fracción de cada cuadro con bosque,
+  arbustal, pastizal, cultivo, urbano, agua y humedal según ESA WorldCover
+  2021 (10 m; `src/uso_suelo.py`, ~75 m alcanzan para fracciones de 11 km).
+  El pastizal es la 3.ª feature más importante del modelo y el cultivo la 9.ª.
+  Ojo: el mapa es de 2021. Para el test es información pasada, pero en train
+  el modelo ve un mapa que ya refleja parte de los desmontes y quemas de esos
+  años.
+- **El clima sigue siendo POWER interpolado**. ERA5-Land (~9 km) por la API
+  del archivo de Open-Meteo no entra en el límite gratuito: cada cuadro cuenta
+  una llamada por cada 14 días, así que 3.324 cuadros × 5.113 días / 14 ≈
+  **1,2 millones de llamadas**, más de 120 días al tope de 10.000 por día (y
+  4 meses al de 300.000 por mes). Además, en ERA5-Land la lluvia y el viento
+  vienen del forzante de ERA5 (0,25°, ~27 km): la variable de clima que más
+  pesa no ganaría detalle. Ver *Próximos pasos* para un camino sin cuota.
+- **Memoria**: las features se arman por bloques de 300 cuadros
+  (`BLOQUE_CELDAS`) y el dataset se reescribe ordenado por (fecha, cuadro).
+  La base y la de 27 km salen **idénticas** al código anterior
+  (`assert_frame_equal` exacto de los cinco parquet, también con bloques de 37
+  celdas, y el mismo hash de los dos modelos). Con más de 5 millones de filas,
+  `train.py` lee el parquet por años (`QuantileDMatrix`) y entrena con todos
+  los positivos y 1 de cada 4 negativos, con peso 4 (valid y test van
+  completos). Con los 12 millones de filas el entrenamiento swapeaba (~11 s por
+  ronda); así va a ~0,5 s y 1,2 GB. Ese atajo no cuesta nada: la de 27 km
+  entrenada igual da PR-AUC 0,666 contra 0,667.
+
+Misma pregunta para las tres grillas (`src/comparar_resoluciones.py`), test
+2024–2025:
+
+| pregunta | modelo | PR-AUC | ROC-AUC | Brier |
+|---|---|---|---|---|
+| ¿foco mañana en el cuadro de ~11 km? (2,4 % de los cuadros-día) | **modelo 11 km** | **0,562** | **0,953** | **0,015** |
+| | modelo 27 km repartido en los cuadros | 0,348 | 0,929 | 0,039 |
+| | modelo base repartido en los cuadros | 0,241 | 0,909 | 0,122 |
+| | persistencia 7 días del cuadro | 0,375 | 0,846 | — |
+| ¿foco mañana en el cuadro de ~27 km? | modelo 27 km | 0,667 | 0,936 | 0,043 |
+| | modelo 11 km juntado (1 − ∏(1 − p)) | 0,625 | 0,926 | 0,047 |
+| ¿foco mañana en la celda de 55 × 65 km? | modelo base | 0,784 | 0,929 | 0,076 |
+| | modelo 27 km juntado | 0,766 | 0,923 | 0,081 |
+| | modelo 11 km juntado | 0,759 | 0,921 | 0,084 |
+
+- **Achicar a 11 km agrega detalle real otra vez**: a esa escala el modelo de
+  11 km saca 0,562 contra 0,348 del de 27 km repartido (+0,21; de 27 a 55 km
+  la ganancia había sido +0,17), y es el único que le gana a la persistencia
+  del cuadro. Cuánto de eso viene del uso de suelo y cuánto de contar los
+  focos más fino se mide con `WF_RES=010 uv run python src/ablacion.py
+  sin-uso-suelo` (todavía sin correr).
+- **Juntado pierde un poco**: en la pregunta de 27 km da 0,625 contra 0,667
+  del modelo de 27 km, y en la de 55 × 65 km, 0,759 contra 0,784. Parte es
+  geométrica (0,1° no encaja en 0,25°: el cuadro se asigna por su centro) y
+  parte es que 1 − ∏(1 − p) trata como independientes cuadros vecinos que no
+  lo son. Para responder a 27 km, conviene el modelo de 27 km.
+- Con la regla de alerta elegida en valid (≥ 23 %), en test acierta el 51 %
+  de las alertas y cubre el 55 % de los cuadros-día con fuego. Tablas en
+  `outputs/tables/g010/`; el control del submuestreo, en
+  `outputs/tables/g025/ablacion_submuestreo.md`.
+
+Igual que la de 27 km, es **solo para entrenar y simular** (en vivo frena con
+`fuentes_vivo.exigir_grilla_base`).
 
 ## Predicción en vivo y modo sombra
 
@@ -302,7 +378,10 @@ uv run python src/drift.py --historico   # sobre la simulación de predict --his
   --historico` reproduce **exactamente** (< 10⁻⁶) las features y probabilidades
   del entrenamiento, incluida una fecha cuya ventana cruza dos archivos anuales.
 - `tests/test_fuentes_vivo.py`: tramos de la API de FIRMS y corte SP/NRT.
-- `tests/test_features.py`: vecinas, días-desde, target, fuentes fijas, empalme.
+- `tests/test_features.py`: vecinas, días-desde, target, fuentes fijas, empalme,
+  y para las grillas finas: el armado por bloques da el mismo panel que todo de
+  una vez, los ejes de 0,1° coinciden con la asignación de focos y las
+  fracciones de uso de suelo.
 - `tests/test_drift.py`: PSI (≈ 0 con la misma distribución, > 0,25 corrida un
   desvío, features con muchos ceros), KS y ventanas que cruzan el fin de año.
   Y en `test_consistencia.py`, el camino en vivo con 3 días empalmados: quedan
@@ -316,7 +395,7 @@ uv run python src/drift.py --historico   # sobre la simulación de predict --his
   del empalme lo mide recién el modo sombra real.
 
 ```bash
-uv run pytest                 # 22 tests
+uv run pytest                 # 32 tests (con WF_RES=025 y WF_RES=010, 31 + 1 del modo en vivo salteado)
 ```
 
 ### Correrlo todos los días
@@ -338,8 +417,9 @@ uv run python src/app.py      # abrir http://127.0.0.1:8050
 
 Una app local (Dash) para mirar las predicciones sin abrir CSVs:
 
-- **Tamaño de zona**: 55 × 65 km (132 zonas) o 27 × 27 km (569 zonas), cada
-  una con su propio modelo (la segunda aparece si se corrió `WF_RES=025`).
+- **Tamaño de zona**: 55 × 65 km (132 zonas), 27 × 27 km (569 zonas) o
+  11 × 11 km (3.324 zonas), cada una con su propio modelo (las finas aparecen
+  si se corrió `WF_RES=025` / `WF_RES=010`).
 - **Mapa del día**: las zonas pintadas según el riesgo (borde oscuro = en
   alerta) y, en la simulación, los focos que el satélite detectó ese día. Las
   flechas cambian de día y un clic en una zona la selecciona.
@@ -370,7 +450,12 @@ es propio, sin teselas de terceros: funciona sin claves ni servicios externos
 - **Riesgo para mañana** con el pronóstico de Open-Meteo (hoy predice el día
   siguiente a los datos observados) y horizontes de 3 y 7 días.
 - **Más contexto**: NDVI/cobertura (MODIS MOD13Q1, como en el paper de Oulad
-  Sayad et al.), uso de suelo (frontera agrícola, chaqueos), distancia a
-  caminos y poblados.
-- **Celdas más finas** (hoy ~55 × 65 km, la grilla de POWER).
+  Sayad et al.), uso de suelo que cambie por año (MapBiomas Bolivia, para la
+  frontera agrícola y los chaqueos), distancia a caminos y poblados.
+- **Clima de ~9 km para la grilla de 11 km sin cuota**: el bucket público de
+  Open-Meteo en AWS (`s3://openmeteo`, `data/copernicus_era5_land/`) tiene
+  ERA5-Land por año desde 1950 (temperatura, punto de rocío, humedad y
+  temperatura del suelo) y ERA5 (0,25°) para lluvia y viento. Son archivos
+  `.om` globales (~9,5 GB por variable y año) que se pueden leer por rangos
+  con `omfiles`, bajando solo el pedazo de Santa Cruz.
 - **Calibración y umbral** según el uso (alerta temprana vs. patrullaje).

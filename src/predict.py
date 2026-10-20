@@ -30,7 +30,7 @@ import xgboost as xgb
 
 import config as C
 import fuentes_vivo as V
-from build_dataset import a_filas, conteos_anchos, features, poligono_scz, power_ancho
+from build_dataset import a_filas, conteos_anchos, features, poligono_scz, power_ancho, suma_vecinos
 from mapas import dibujar_riesgo
 
 
@@ -97,7 +97,7 @@ def armar_features(t: date, historico: bool, factor_lluvia=None):
     if faltan:
         raise SystemExit(f"falta clima para el dia {t} en {faltan} (fraccion de celdas)")
 
-    F = features(clima, focos, focos_bbox, nlat, nlon)
+    F = features(clima, focos, suma_vecinos(focos_bbox, nlat, nlon))
     filas = a_filas(F, [pd.Timestamp(t)], scz, celdas)
     filas["dia_t_empalmado"] = filas["cell_id"].map(empalmado.loc[pd.Timestamp(t)]).astype(bool)
     filas["dias_empalmados"] = filas["cell_id"].map(empalmado.sum()).astype("int16")

@@ -6,6 +6,8 @@
 #     uv run snakemake -c1 -F         # fuerza recomputar todo
 #     WF_RES=025 uv run snakemake -c1 # cuadros de ~27 km (ver config.RESOLUCIONES):
 #                                     # mismos crudos, productos en carpetas g025/
+#     WF_RES=010 uv run snakemake -c1 # cuadros de ~11 km + uso de suelo (WorldCover);
+#                                     # compara contra la base y la de 27 km (correrlas antes)
 #
 # -c1 a proposito: las descargas van en serie para no saturar los APIs
 # de la NASA (la doc de POWER advierte bloqueos por exceso de requests).
@@ -14,10 +16,12 @@
 #   firms/viirs-snpp_{anio}_Bolivia.csv  <- NASA FIRMS, archivo anual por pais
 #   power/{PARAM}_{anio}.csv             <- NASA POWER, API diario regional (AG)
 #   geoBoundaries-BOL-ADM1_simplified.geojson <- geoBoundaries (dominio publico)
+#   worldcover/worldcover_2021_{mosaico}_x8.tif <- ESA WorldCover 2021 (solo WF_RES=010)
 import sys
 
 sys.path.insert(0, "src")
 import config as C
+from uso_suelo import mosaicos
 
 rel = lambda p: str(p.relative_to(C.ROOT))
 RAW   = "data/raw"
@@ -30,6 +34,10 @@ PY    = "uv run python"        # hereda WF_RES del entorno
 FIRMS = expand(f"{RAW}/firms/{C.FIRMS_SOURCE}_{{year}}_Bolivia.csv", year=C.YEARS)
 POWER = expand(f"{RAW}/power/{{param}}_{{year}}.csv", param=C.POWER_PARAMS, year=C.YEARS)
 LIMITE = f"{RAW}/geoBoundaries-BOL-ADM1_simplified.geojson"
+WORLDCOVER = f"{RAW}/worldcover/worldcover_2021_{{tile}}_x{C.WORLDCOVER_REDUCCION}.tif"
+USO_SUELO = (expand(WORLDCOVER, tile=mosaicos()) + ["src/uso_suelo.py"]) if C.GRID_USO_SUELO else []
+# grillas mas gruesas que la de WF_RES: la comparacion necesita sus modelos
+GRUESAS = [rel(C.rutas(r)["MODEL_PATH"]) for r, g in C.RESOLUCIONES.items() if g["dlat"] > C.GRID_DLAT]
 
 rule all:
     input:
@@ -60,10 +68,17 @@ rule power:
     shell:
         f"{PY} src/download_power.py {{wildcards.param}} {{wildcards.year}}"
 
+# 3b. Uso de suelo (solo grillas con uso_suelo): un mosaico WorldCover de 3 grados
+rule worldcover:
+    output:
+        WORLDCOVER
+    shell:
+        f"{PY} src/uso_suelo.py {{wildcards.tile}}"
+
 # 4. Panel celda x dia con features y target
 rule dataset:
     input:
-        FIRMS, POWER, LIMITE,
+        FIRMS, POWER, LIMITE, USO_SUELO,
         "src/build_dataset.py", "src/config.py",
     output:
         f"{PROC}/dataset.parquet",
@@ -90,10 +105,10 @@ rule train:
     shell:
         f"{PY} src/train.py"
 
-# 6. Solo grillas finas: el modelo fino contra el base sobre la misma pregunta
+# 6. Solo grillas finas: el modelo fino contra los mas gruesos sobre la misma pregunta
 rule comparar:
     input:
-        MODEL, rel(C.rutas("base")["MODEL_PATH"]), "src/comparar_resoluciones.py",
+        MODEL, GRUESAS, "src/comparar_resoluciones.py",
     output:
         f"{TAB}/comparacion_resoluciones.md",
         f"{TAB}/comparacion_resoluciones.json",

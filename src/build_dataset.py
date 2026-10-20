@@ -4,7 +4,8 @@ build_dataset.py
 Arma el panel celda x dia de Santa Cruz a partir de los crudos:
 
   1. Grilla: celdas MERRA-2 (0.5 x 0.625 grados, ~55 x 65 km) que tocan
-     el departamento, con la fraccion de su area que cae adentro.
+     el departamento, con la fraccion de su area que cae adentro (o los
+     cuadros de WF_RES; en la de 0.1 grados, tambien su uso de suelo).
   2. Focos FIRMS: solo vegetacion (type 0), sin confianza baja, fecha
      convertida a hora local de Bolivia y asignados a su celda.
   3. Clima POWER: un archivo por parametro/anio -> tablas anchas.
@@ -17,7 +18,11 @@ Arma el panel celda x dia de Santa Cruz a partir de los crudos:
        - estacionalidad
   5. Target y: >= 1 foco en la celda en t+1 .. t+HORIZON_DIAS.
 
-Salidas: data/processed/{dataset,celdas,focos_scz}.parquet
+Las features se arman por bloques de C.BLOQUE_CELDAS celdas (con 0.1
+grados todas juntas no entran en memoria) y el dataset se escribe en el
+orden de siempre (fecha, celda): el resultado no depende del bloque.
+
+Salidas: data/processed/{dataset,celdas,focos_grilla,fuentes_fijas,clima_mensual}.parquet
 
     uv run python src/build_dataset.py
 """
@@ -25,6 +30,8 @@ import json
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import shapely
 from shapely.geometry import box, shape
 
@@ -42,8 +49,10 @@ def poligono_scz():
 
 def centro(x, paso, origen=0.0):
     """Centro de la celda que contiene a x, en una grilla con centros en
-    origen + k * paso (base: multiplos del paso, como MERRA-2)."""
-    return np.round((np.asarray(x) - origen) / paso) * paso + origen
+    origen + k * paso (base: multiplos del paso, como MERRA-2). Se redondea
+    a 6 decimales para que coincida con ejes_grilla (con pasos como 0.1,
+    que no son exactos en binario, el join por (lat, lon) fallaria)."""
+    return np.round(np.round((np.asarray(x) - origen) / paso) * paso + origen, 6)
 
 
 def ejes_grilla(poly):
@@ -57,7 +66,7 @@ def ejes_grilla(poly):
                      centro(lat1, C.GRID_DLAT, C.GRID_ORIGEN_LAT) + C.GRID_DLAT / 2, C.GRID_DLAT)
     lons = np.arange(centro(lon0, C.GRID_DLON, C.GRID_ORIGEN_LON),
                      centro(lon1, C.GRID_DLON, C.GRID_ORIGEN_LON) + C.GRID_DLON / 2, C.GRID_DLON)
-    return lats, lons
+    return np.round(lats, 6), np.round(lons, 6)
 
 
 def armar_celdas(lats, lons, poly):
@@ -72,7 +81,16 @@ def armar_celdas(lats, lons, poly):
             filas.append((i * len(lons) + j, lat, lon, frac))
     celdas = pd.DataFrame(filas, columns=["cell_id", "lat", "lon", "frac_area"])
     celdas["en_scz"] = celdas["frac_area"] > 0
+    if C.GRID_USO_SUELO:
+        from uso_suelo import fracciones
+        celdas = celdas.merge(fracciones(celdas, C.GRID_DLAT, C.GRID_DLON), on="cell_id", how="left")
     return celdas
+
+
+def estaticas(celdas):
+    """Columnas fijas por celda que van como features (uso_*: solo en las
+    grillas con uso de suelo)."""
+    return ["lat", "lon", "frac_area"] + [c for c in celdas.columns if c.startswith("uso_")]
 
 
 # --- 2. focos FIRMS ----------------------------------------------------
@@ -161,9 +179,9 @@ def leer_power(path):
     return df.drop(columns=["YEAR", "DOY"])
 
 
-def clima_ancho(param, celdas, fechas):
-    df = pd.concat([leer_power(C.POWER_DIR / f"{param}_{y}.csv") for y in C.YEARS])
-    return power_ancho(df, param, celdas, fechas)
+def power_anual(param):
+    """Tabla larga de POWER de todos los anios del pipeline."""
+    return pd.concat([leer_power(C.POWER_DIR / f"{param}_{y}.csv") for y in C.YEARS])
 
 
 def power_ancho(df, param, celdas, fechas):
@@ -171,17 +189,31 @@ def power_ancho(df, param, celdas, fechas):
     En la grilla base cada celda es un punto de POWER; en las finas el
     valor se interpola de los 4 puntos de POWER que la rodean. La usan
     build_dataset y predict.py, asi entrenamiento y vivo interpolan igual."""
+    return preparar_power(df, param, fechas)(celdas)
+
+
+def preparar_power(df, param, fechas):
+    """Ordena la tabla de POWER una sola vez y devuelve celdas -> matriz
+    dia x celda, asi build_dataset la aplica bloque por bloque (cada celda
+    da lo mismo que con todas juntas)."""
     df = df.copy()
     df[param] = df[param].replace(-999, np.nan)
     if not C.GRID_NATIVA:
-        return _interpolar_power(df, param, celdas, fechas)
-    key = celdas.set_index(["lat", "lon"])["cell_id"]
-    df = df.join(key, on=["LAT", "LON"], how="inner")
-    w = df.pivot_table(index="fecha", columns="cell_id", values=param, aggfunc="mean")
-    return w.reindex(index=fechas, columns=celdas["cell_id"]).astype("float32")
+        return _interpolador_power(df, param, fechas)
+
+    def ancho(celdas):
+        key = celdas.set_index(["lat", "lon"])["cell_id"]
+        d = df.join(key, on=["LAT", "LON"], how="inner")
+        w = d.pivot_table(index="fecha", columns="cell_id", values=param, aggfunc="mean")
+        return w.reindex(index=fechas, columns=celdas["cell_id"]).astype("float32")
+    return ancho
 
 
 def _interpolar_power(df, param, celdas, fechas):
+    return _interpolador_power(df, param, fechas)(celdas)
+
+
+def _interpolador_power(df, param, fechas):
     """Interpolacion bilineal de la grilla MERRA-2 (0.5 x 0.625) a los
     centros de las celdas; fuera del borde de POWER se usa el punto mas
     cercano (np.interp acota)."""
@@ -189,6 +221,10 @@ def _interpolar_power(df, param, celdas, fechas):
     cubo = df.pivot_table(index="fecha", columns=["LAT", "LON"], values=param, aggfunc="mean")
     cubo = cubo.reindex(index=fechas, columns=pd.MultiIndex.from_product([plats, plons]))
     a = cubo.to_numpy(dtype="float64").reshape(len(fechas), len(plats), len(plons))
+    return lambda celdas: _bilineal(a, plats, plons, celdas, fechas)
+
+
+def _bilineal(a, plats, plons, celdas, fechas):
     fi = np.interp(celdas["lat"].to_numpy(), plats, np.arange(len(plats)))
     fj = np.interp(celdas["lon"].to_numpy(), plons, np.arange(len(plons)))
     i0 = np.clip(np.floor(fi).astype(int), 0, len(plats) - 2)
@@ -220,7 +256,10 @@ def dias_desde(evento: pd.DataFrame, tope: int = 365) -> pd.DataFrame:
     return pd.DataFrame(out, index=evento.index, columns=evento.columns)
 
 
-def features(clima, focos, focos_bbox, nlat, nlon):
+def features(clima, focos, vecinos):
+    """Matrices dia x celda de features. clima, focos y vecinos (focos en
+    las 8 celdas vecinas, de suma_vecinos sobre toda la grilla) tienen las
+    mismas columnas: todo es por celda, asi que se puede armar por bloques."""
     roll = lambda w, n: w.rolling(n, min_periods=n)
     F = {}
     for p, w in clima.items():
@@ -253,9 +292,8 @@ def features(clima, focos, focos_bbox, nlat, nlon):
     F["focos_anio_pasado"] = roll(focos, 31).sum().shift(350)
     F["dias_desde_foco"] = dias_desde(focos > 0)
 
-    vec = suma_vecinos(focos_bbox, nlat, nlon)
-    F["focos_vecinos_hoy"] = vec
-    F["focos_vecinos_7d"] = roll(vec, 7).sum()
+    F["focos_vecinos_hoy"] = vecinos
+    F["focos_vecinos_7d"] = roll(vecinos, 7).sum()
     return F
 
 
@@ -279,7 +317,7 @@ def a_filas(F, fechas, scz, celdas):
     })
     for nombre, w in F.items():
         df[nombre] = w[scz].to_numpy(dtype="float32")[pos].ravel()
-    df = df.merge(celdas[["cell_id", "lat", "lon", "frac_area"]], on="cell_id", how="left")
+    df = df.merge(celdas[["cell_id"] + estaticas(celdas)], on="cell_id", how="left")
 
     doy = df["fecha"].dt.dayofyear
     df["doy_sin"] = np.sin(2 * np.pi * doy / 365.25).astype("float32")
@@ -299,6 +337,63 @@ def focos_en_grilla(f, celdas):
 
 
 # --- armado ------------------------------------------------------------
+def clima_scz(prep, celdas_scz):
+    """Faltantes y climatologia mensual (media sobre las celdas de Santa
+    Cruz): referencia para detectar en vivo datos de POWER corruptos (ver
+    fuentes_vivo.validar_power). Un parametro por vez, para no tener todo
+    el clima de la grilla en memoria."""
+    faltantes, mensual = {}, {}
+    for p, ancho in prep.items():
+        w = ancho(celdas_scz)
+        faltantes[p] = float(w.isna().to_numpy().mean())
+        mensual[p] = w.mean(axis=1).groupby(w.index.month).mean()
+    return faltantes, pd.DataFrame(mensual).rename_axis("mes")
+
+
+def bloque(ids, celdas, fechas, prep, focos, vecinos):
+    """Filas (fecha, celda) con features y target para las celdas `ids`."""
+    cb = celdas.set_index("cell_id").loc[ids].reset_index()
+    clima = {p: ancho(cb) for p, ancho in prep.items()}
+    F = features(clima, focos[ids], vecinos[ids])
+    futuro = target(focos[ids], C.HORIZON_DIAS)
+    df = a_filas(F, fechas, ids, celdas)
+    df["focos_futuro"] = futuro[ids].to_numpy(dtype="float32").ravel()
+    df = df[df["focos_futuro"].notna()].copy()
+    df["y"] = (df["focos_futuro"] > 0).astype("int8")
+    return df
+
+
+def escribir_por_bloques(scz, celdas, fechas, prep, focos, vecinos, destino):
+    """Arma el panel bloque por bloque en un parquet temporal (un grupo de
+    filas por bloque y anio) y lo reescribe anio por anio ordenado por
+    (fecha, celda): mismo archivo que con todas las celdas juntas."""
+    tmp = destino.with_name(destino.name + ".bloques")
+    escritor = None
+    for k in range(0, len(scz), C.BLOQUE_CELDAS):
+        df = bloque(scz[k:k + C.BLOQUE_CELDAS], celdas, fechas, prep, focos, vecinos)
+        for _, d in df.groupby(df["fecha"].dt.year, sort=True):
+            t = pa.Table.from_pandas(d, preserve_index=False)
+            escritor = escritor or pq.ParquetWriter(tmp, t.schema)
+            escritor.write_table(t.cast(escritor.schema))
+        print(f"  bloque {k // C.BLOQUE_CELDAS + 1}/{-(-len(scz) // C.BLOQUE_CELDAS)}: "
+              f"{min(k + C.BLOQUE_CELDAS, len(scz))}/{len(scz)} celdas")
+        del df
+    escritor.close()
+
+    escritor, n, pos = None, 0, 0
+    for y in sorted(set(fechas.year)):
+        rango = [("fecha", ">=", pd.Timestamp(f"{y}-01-01")), ("fecha", "<", pd.Timestamp(f"{y + 1}-01-01"))]
+        d = pq.read_table(tmp, filters=rango).to_pandas()
+        d = d.sort_values(["fecha", "cell_id"], kind="stable")
+        n, pos = n + len(d), pos + int(d["y"].sum())
+        t = pa.Table.from_pandas(d, preserve_index=False)
+        escritor = escritor or pq.ParquetWriter(destino, t.schema)
+        escritor.write_table(t.cast(escritor.schema))
+    escritor.close()
+    tmp.unlink()
+    return n, pos
+
+
 def main():
     poly = poligono_scz()
     fechas = pd.date_range(f"{C.YEARS[0]}-01-01", f"{C.YEARS[-1]}-12-31", freq="D")
@@ -314,29 +409,19 @@ def main():
     focos_en_grilla(f, celdas).to_parquet(C.FIRES_GRID, index=False)
     fijas.to_parquet(C.FIXED_SOURCES, index=False)
     focos = conteos_anchos(f[f["en_scz"]], celdas, fechas)
-    focos_bbox = conteos_anchos(f, celdas, fechas)
+    vecinos = suma_vecinos(conteos_anchos(f, celdas, fechas), nlat, nlon)
+    del f
 
-    clima = {p: clima_ancho(p, celdas, fechas) for p in C.POWER_PARAMS}
-    faltantes = {p: float(w[scz].isna().to_numpy().mean()) for p, w in clima.items()}
+    prep = {p: preparar_power(power_anual(p), p, fechas) for p in C.POWER_PARAMS}
+    faltantes, mensual = clima_scz(prep, celdas[celdas["en_scz"]])
     print("faltantes clima (fraccion):", {p: round(v, 4) for p, v in faltantes.items() if v > 0} or "ninguno")
-    # climatologia mensual (media sobre celdas de Santa Cruz): referencia para
-    # detectar en vivo datos de POWER corruptos (ver fuentes_vivo.validar_power)
-    pd.DataFrame({p: w[scz].mean(axis=1).groupby(w.index.month).mean() for p, w in clima.items()}
-                 ).rename_axis("mes").to_parquet(C.CLIMA_MENSUAL)
-
-    F = features(clima, focos, focos_bbox, nlat, nlon)
-    futuro = target(focos, C.HORIZON_DIAS)
-
-    df = a_filas(F, fechas, scz, celdas)
-    df["focos_futuro"] = futuro[scz].to_numpy(dtype="float32").ravel()
-    df = df[df["focos_futuro"].notna()].copy()
-    df["y"] = (df["focos_futuro"] > 0).astype("int8")
+    mensual.to_parquet(C.CLIMA_MENSUAL)
 
     celdas.to_parquet(C.CELLS, index=False)
-    df.to_parquet(C.DATASET, index=False)
-    print(f"dataset: {len(df):,} filas x {df.shape[1]} columnas; "
-          f"tasa de positivos {df['y'].mean():.3%} -> {C.DATASET.relative_to(C.ROOT)}")
-    print(df.groupby(df["fecha"].dt.year)["y"].mean().map("{:.2%}".format).to_string())
+    n, pos = escribir_por_bloques(scz, celdas, fechas, prep, focos, vecinos, C.DATASET)
+    print(f"dataset: {n:,} filas; tasa de positivos {pos / n:.3%} -> {C.DATASET.relative_to(C.ROOT)}")
+    y = pd.read_parquet(C.DATASET, columns=["fecha", "y"])
+    print(y.groupby(y["fecha"].dt.year)["y"].mean().map("{:.2%}".format).to_string())
 
 
 if __name__ == "__main__":

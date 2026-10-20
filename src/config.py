@@ -17,12 +17,19 @@ ROOT = Path(__file__).resolve().parents[1]
 # "025":  cuadros de 0.25 x 0.25 grados (~27 x 27 km). Los focos se cuentan
 #         a esa escala; el clima de POWER se interpola (bilineal) a cada
 #         cuadro, porque POWER no tiene mas detalle.
+# "010":  cuadros de 0.1 x 0.1 grados (~11 x 11 km), como "025" y ademas
+#         con el uso de suelo de ESA WorldCover (10 m) por cuadro: la
+#         fraccion de bosque, pastizal, cultivo, etc. (ver uso_suelo.py).
+#         ERA5-Land (~9 km) no entra en el limite gratuito de Open-Meteo
+#         (ver README), asi que el clima sigue siendo POWER interpolado.
 # Se elige con la variable de entorno WF_RES (por defecto "base"). Cada
 # resolucion guarda dataset, modelo y salidas en carpetas propias, asi el
 # experimento no pisa el modelo base que usan predict.py y la app.
 RESOLUCIONES = {
     "base": dict(dlat=0.5, dlon=0.625, origen_lat=0.0, origen_lon=0.0, nativa=True, km="55 × 65"),
     "025": dict(dlat=0.25, dlon=0.25, origen_lat=0.125, origen_lon=0.125, nativa=False, km="27 × 27"),
+    "010": dict(dlat=0.1, dlon=0.1, origen_lat=0.05, origen_lon=0.05, nativa=False, km="11 × 11",
+                uso_suelo=True),
 }
 RES = os.environ.get("WF_RES", "base")
 if RES not in RESOLUCIONES:
@@ -110,6 +117,25 @@ GRID_DLAT, GRID_DLON = _G["dlat"], _G["dlon"]
 GRID_ORIGEN_LAT, GRID_ORIGEN_LON = _G["origen_lat"], _G["origen_lon"]
 GRID_NATIVA = _G["nativa"]
 GRID_KM = _G["km"]
+GRID_USO_SUELO = _G.get("uso_suelo", False)   # columnas uso_* en celdas.parquet y en el dataset
+
+# El panel se arma por bloques de celdas (cada bloque: ~45 matrices dia x
+# celda): con 0.1 grados hay ~3.300 celdas en Santa Cruz y todas juntas no
+# entran en memoria. El resultado no depende del tamano del bloque.
+BLOQUE_CELDAS = 300
+
+# --- uso de suelo (solo las grillas con uso_suelo=True) ------------------
+# ESA WorldCover 2021 v200 (10 m, CC BY 4.0), en el bucket publico de AWS.
+# Se lee la vista reducida x8 de cada COG (~75 m): alcanza para fracciones
+# por cuadro de 11 km y baja ~MB en vez de ~GB.
+WORLDCOVER_URL = ("https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
+                  "ESA_WorldCover_10m_2021_v200_{tile}_Map.tif")
+WORLDCOVER_DIR = DATA_RAW / "worldcover"
+WORLDCOVER_REDUCCION = 8
+WORLDCOVER_CLASES = {   # codigo WorldCover -> feature (60 suelo desnudo y 70/95/100 casi no hay)
+    10: "uso_bosque", 20: "uso_arbustal", 30: "uso_pastizal", 40: "uso_cultivo",
+    50: "uso_urbano", 80: "uso_agua", 90: "uso_humedal",
+}
 
 # --- dataset y modelo --------------------------------------------------
 DATASET = _R["DATASET"]
