@@ -14,6 +14,7 @@ dependencies = [
     "matplotlib>=3.8",
     "snakemake>=8.0",
     "dash>=4.4.1",
+    "rasterio>=1.4.4",
 ]
 
 # proyecto de scripts (no es un paquete instalable)

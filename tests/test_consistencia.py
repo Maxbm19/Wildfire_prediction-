@@ -32,7 +32,8 @@ pytestmark = pytest.mark.skipif(not C.DATASET.exists() or not C.MODEL_PATH.exist
 
 @pytest.fixture(scope="module")
 def dataset():
-    return pd.read_parquet(C.DATASET)
+    # solo las fechas que se prueban: con WF_RES=010 el dataset tiene ~17 millones de filas
+    return pd.read_parquet(C.DATASET, filters=[("fecha", "in", [pd.Timestamp(f) for f in FECHAS])])
 
 
 @pytest.mark.parametrize("fecha", FECHAS)

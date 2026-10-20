@@ -111,3 +111,79 @@ def test_interpolacion_reproduce_un_campo_lineal():
     np.testing.assert_allclose(w.iloc[1, :2], esperado[:2] + 1, atol=1e-9)    # otro dia
     borde = 10 + 2 * -17.0 - 3 * -61.875                                       # celda 3: fuera, acotada
     assert abs(w.iloc[0, 2] - borde) < 1e-9
+
+
+def test_centro_grilla_010_coincide_con_los_ejes():
+    """Con paso 0,1 (no exacto en binario) centro() y ejes_grilla() tienen
+    que dar el mismo float, si no el join por (lat, lon) pierde focos."""
+    from build_dataset import centro
+    assert centro(-17.26, 0.1, 0.05) == -17.25 and centro(-17.24, 0.1, 0.05) == -17.25
+    ejes = np.round(np.arange(centro(-20.47, 0.1, 0.05), centro(-13.48, 0.1, 0.05) + 0.05, 0.1), 6)
+    x = np.random.default_rng(0).uniform(-20.5, -13.4, 20_000)
+    assert np.isin(centro(x, 0.1, 0.05), ejes).all()
+
+
+def test_bloques_dan_el_mismo_dataset(tmp_path, monkeypatch):
+    """El panel armado por bloques de celdas (de 2 o de todas juntas) es el
+    mismo, en el mismo orden (fecha, celda), que armarlo todo de una vez."""
+    import build_dataset as B
+    rng = np.random.default_rng(1)
+    nlat, nlon = 3, 4
+    celdas = pd.DataFrame({"cell_id": range(12), "lat": np.repeat([-18.0, -17.9, -17.8], 4),
+                           "lon": np.tile([-63.0, -62.9, -62.8, -62.7], 3), "frac_area": rng.uniform(0, 1, 12)})
+    celdas["en_scz"] = celdas["frac_area"] > 0.2
+    scz = celdas.loc[celdas["en_scz"], "cell_id"].to_numpy()
+    fechas = pd.date_range("2023-11-01", "2025-02-28")          # cruza dos fines de anio
+    matriz = lambda a: pd.DataFrame(a.astype("float32"), index=fechas, columns=celdas["cell_id"])
+    focos = matriz(rng.poisson(0.3, (len(fechas), 12)))
+    vecinos = B.suma_vecinos(focos, nlat, nlon)
+    clima = {p: matriz(rng.gamma(1.0, 5.0, (len(fechas), 12))) for p in C.POWER_PARAMS}
+    prep = {p: (lambda cb, w=w: w[cb["cell_id"].to_numpy()]) for p, w in clima.items()}
+
+    salidas = []
+    for bloque in (2, 100):
+        monkeypatch.setattr(C, "BLOQUE_CELDAS", bloque)
+        destino = tmp_path / f"bloques_{bloque}.parquet"
+        B.escribir_por_bloques(scz, celdas, fechas, prep, focos, vecinos, destino)
+        salidas.append(pd.read_parquet(destino))
+    pd.testing.assert_frame_equal(salidas[0], salidas[1], check_exact=True)
+
+    ref = B.a_filas(B.features(clima, focos, vecinos), fechas, scz, celdas)   # todo de una vez
+    ref["focos_futuro"] = target(focos, C.HORIZON_DIAS)[scz].to_numpy(dtype="float32").ravel()
+    ref = ref[ref["focos_futuro"].notna()].copy()
+    ref["y"] = (ref["focos_futuro"] > 0).astype("int8")
+    pd.testing.assert_frame_equal(salidas[0], ref.reset_index(drop=True), check_exact=True)
+
+
+def test_uso_suelo_fracciones(tmp_path, monkeypatch):
+    """Fracciones de WorldCover por celda con un raster sintetico de 2 x 2
+    celdas de 0,1 grados (pixeles de 0,01): sin dato (0) no cuenta."""
+    import rasterio
+    from rasterio.transform import from_origin
+    import uso_suelo
+    a = np.full((20, 20), 10, dtype="uint8")       # filas de norte a sur, columnas de oeste a este
+    a[:, 10:] = 40                                 # mitad este: cultivo
+    a[:10, 10:] = 30                               # celda noreste: pastizal
+    a[10:, :10] = 10
+    a[10:15, :10] = 0                              # celda suroeste: mitad sin dato
+    a[15:, :5] = 90                                # ... y un cuarto de humedal
+    ruta = tmp_path / "wc.tif"
+    with rasterio.open(ruta, "w", driver="GTiff", width=20, height=20, count=1, dtype="uint8",
+                       crs="EPSG:4326", transform=from_origin(-63.1, -16.9, 0.01, 0.01), nodata=0) as ds:
+        ds.write(a, 1)
+    monkeypatch.setattr(uso_suelo, "mosaicos", lambda: ["T"])
+    monkeypatch.setattr(uso_suelo, "ruta", lambda tile: ruta)
+    celdas = pd.DataFrame({"cell_id": [0, 1, 2, 3, 4], "lat": [-17.05, -17.05, -16.95, -16.95, -16.75],
+                           "lon": [-63.05, -62.95, -63.05, -62.95, -62.95]})
+    f = uso_suelo.fracciones(celdas, 0.1, 0.1).set_index("cell_id")
+    assert f.loc[0, "uso_bosque"] == 0.5 and f.loc[0, "uso_humedal"] == 0.5      # suroeste (con dato)
+    assert f.loc[1, "uso_cultivo"] == 1.0                                          # sureste
+    assert f.loc[2, "uso_bosque"] == 1.0                                           # noroeste
+    assert f.loc[3, "uso_pastizal"] == 1.0                                         # noreste
+    assert f.loc[4].isna().all()                                                   # fuera del raster
+
+
+def test_mosaicos_worldcover_cubren_el_bbox():
+    import uso_suelo
+    assert sorted(uso_suelo.mosaicos()) == sorted(
+        f"S{la}W{lo}" for la in ("21", "18", "15") for lo in ("066", "063", "060"))

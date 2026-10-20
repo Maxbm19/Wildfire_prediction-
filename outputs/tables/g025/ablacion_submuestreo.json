@@ -1,0 +1,73 @@
+{
+  "resolucion": "025",
+  "control": "submuestreo",
+  "test": [
+    2024,
+    2025
+  ],
+  "frac_negativos": 0.25,
+  "mejor_iteracion": 256,
+  "features": [
+    "t2m_max",
+    "t2m_min",
+    "rh2m",
+    "prectotcorr",
+    "ws2m",
+    "gwettop",
+    "gwetroot",
+    "qv2m",
+    "ps",
+    "vpd_aprox",
+    "amplitud_termica",
+    "lluvia_7d",
+    "lluvia_7a14d",
+    "lluvia_30d",
+    "lluvia_90d",
+    "dias_sin_lluvia",
+    "t2m_max_media_7d",
+    "rh2m_media_7d",
+    "ws2m_media_7d",
+    "vpd_media_7d",
+    "gwettop_media_7d",
+    "gwettop_cambio_7d",
+    "focos_hoy",
+    "focos_7d",
+    "focos_30d",
+    "focos_365d",
+    "focos_anio_pasado",
+    "dias_desde_foco",
+    "focos_vecinos_hoy",
+    "focos_vecinos_7d",
+    "lat",
+    "lon",
+    "frac_area",
+    "doy_sin",
+    "doy_cos",
+    "mes"
+  ],
+  "metricas": {
+    "modelo de train.py": {
+      "pr_auc": 0.6669,
+      "roc_auc": 0.9361,
+      "recall_top10": 0.6713,
+      "recall_top10_max": 1.0,
+      "tasa_base": 0.0813,
+      "brier": 0.0433
+    },
+    "modelo con 25% de los negativos": {
+      "pr_auc": 0.666,
+      "roc_auc": 0.9362,
+      "recall_top10": 0.6711,
+      "recall_top10_max": 1.0,
+      "tasa_base": 0.0813,
+      "brier": 0.0433
+    },
+    "persistencia 7d": {
+      "pr_auc": 0.5077,
+      "roc_auc": 0.8667,
+      "recall_top10": 0.5919,
+      "recall_top10_max": 1.0,
+      "tasa_base": 0.0813
+    }
+  }
+}

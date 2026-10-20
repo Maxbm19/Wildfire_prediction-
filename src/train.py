@@ -21,6 +21,14 @@ Baselines:
 Salidas: models/xgb_fuego.json, outputs/tables/metricas.{json,md},
 outputs/figures/{curva_pr,importancia_shap,mapa_riesgo}.png
 
+Con datasets grandes (la grilla de 0.1 grados: ~17 millones de filas) el
+train no entra en memoria como DataFrame: train y valid van a QuantileDMatrix
+leyendo el parquet anio por anio, y valid/test se predicen tambien por anio.
+Ademas el train usa todos los positivos y una fraccion FRAC_NEGATIVOS de los
+negativos, con peso 1/FRAC_NEGATIVOS (la perdida es la misma en esperanza y
+la probabilidad sigue calibrada); valid y test van completos. Las grillas
+chicas siguen el camino de siempre.
+
     uv run python src/train.py
 """
 import json
@@ -30,6 +38,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 import xgboost as xgb
 from sklearn.metrics import (average_precision_score, brier_score_loss,
                              precision_recall_curve, roc_auc_score)
@@ -39,6 +48,11 @@ from build_dataset import poligono_scz
 from mapas import dibujar_riesgo
 
 NO_FEATURES = {"fecha", "cell_id", "y", "focos_futuro"}
+# mas filas que esto -> el dataset se lee por anios (QuantileDMatrix)
+FILAS_EN_MEMORIA = 5_000_000
+FRAC_NEGATIVOS = 0.25   # en ese camino, negativos del train que se usan (con peso 1/frac)
+# columnas que se guardan de valid/test en ese camino (metricas, baselines, mapa)
+LIGERAS = ["fecha", "cell_id", "mes", "y", "focos_7d", "focos_futuro", "lat", "lon"]
 
 PARAMS = {
     "objective": "binary:logistic",
@@ -53,6 +67,55 @@ PARAMS = {
     # sin scale_pos_weight (Micuna usaba 6): asi la salida sigue siendo una
     # probabilidad calibrada; PR-AUC no cambia con reponderar.
 }
+
+
+def leer(anios, columnas=None):
+    """Filas del dataset de esos anios (contiguos), sin cargar el resto."""
+    rango = [("fecha", ">=", pd.Timestamp(f"{min(anios)}-01-01")),
+             ("fecha", "<", pd.Timestamp(f"{max(anios) + 1}-01-01"))]
+    return pd.read_parquet(C.DATASET, columns=columnas, filters=rango)
+
+
+class PorAnios(xgb.DataIter):
+    """Entrega el dataset de a un anio, para armar un QuantileDMatrix sin
+    tener todo el train en memoria. Con frac_negativos < 1 submuestrea los
+    negativos (semilla fija por anio: XGBoost recorre el iterador mas de una
+    vez y cada pasada tiene que ver las mismas filas)."""
+
+    def __init__(self, anios, feats, frac_negativos=1.0):
+        self.anios, self.feats, self.frac, self.k = list(anios), feats, frac_negativos, 0
+        super().__init__()
+
+    def next(self, entrada):
+        if self.k == len(self.anios):
+            return False
+        anio = self.anios[self.k]
+        d = leer([anio], self.feats + ["y"])
+        peso = None
+        if self.frac < 1:
+            sorteo = np.random.default_rng(PARAMS["seed"] + anio).random(len(d))
+            d = d[(d["y"] == 1).to_numpy() | (sorteo < self.frac)]
+            peso = np.where(d["y"] == 1, 1.0, 1.0 / self.frac)
+        entrada(data=d[self.feats], label=d["y"], weight=peso)
+        self.k += 1
+        return True
+
+    def reset(self):
+        self.k = 0
+
+
+def predecir_por_anios(bst, anios, feats, muestra=0):
+    """Prediccion anio por anio: columnas LIGERAS, la probabilidad y (si
+    muestra > 0) una muestra de las features para SHAP."""
+    partes, ps, xs = [], [], []
+    for y in anios:
+        d = leer([y], list(dict.fromkeys(LIGERAS + feats)))
+        ps.append(bst.predict(xgb.DMatrix(d[feats])))
+        if muestra:
+            xs.append(d[feats].sample(min(len(d), -(-muestra // len(anios))), random_state=42))
+        partes.append(d[LIGERAS])
+        del d
+    return pd.concat(partes, ignore_index=True), np.concatenate(ps), (pd.concat(xs) if xs else None)
 
 
 def metricas(y, s, prob=True):
@@ -136,15 +199,22 @@ def grafico_mapa(test, p, fecha, path, umbral):
 
 
 def main():
-    df = pd.read_parquet(C.DATASET)
-    feats = [c for c in df.columns if c not in NO_FEATURES]
-    anio = df["fecha"].dt.year
-    train, valid, test = (df[anio.isin(ys)] for ys in (C.TRAIN_YEARS, C.VALID_YEARS, C.TEST_YEARS))
-    print(f"train {len(train):,} | valid {len(valid):,} | test {len(test):,} filas; {len(feats)} features")
+    grande = pq.ParquetFile(C.DATASET).metadata.num_rows > FILAS_EN_MEMORIA
+    if not grande:
+        df = pd.read_parquet(C.DATASET)
+        feats = [c for c in df.columns if c not in NO_FEATURES]
+        anio = df["fecha"].dt.year
+        train, valid, test = (df[anio.isin(ys)] for ys in (C.TRAIN_YEARS, C.VALID_YEARS, C.TEST_YEARS))
+        dtr = xgb.DMatrix(train[feats], label=train["y"])
+        dva = xgb.DMatrix(valid[feats], label=valid["y"])
+    else:
+        feats = [c for c in pq.read_schema(C.DATASET).names if c not in NO_FEATURES]
+        train = leer(C.TRAIN_YEARS, ["cell_id", "mes", "y"])   # para la climatologia
+        dtr = xgb.QuantileDMatrix(PorAnios(C.TRAIN_YEARS, feats, FRAC_NEGATIVOS))
+        dva = xgb.QuantileDMatrix(PorAnios(C.VALID_YEARS, feats), ref=dtr)
+    print(f"train {dtr.num_row():,} | valid {dva.num_row():,} filas; {len(feats)} features")
 
     # --- XGBoost ---
-    dtr = xgb.DMatrix(train[feats], label=train["y"])
-    dva = xgb.DMatrix(valid[feats], label=valid["y"])
     entrenado = xgb.train(PARAMS, dtr, num_boost_round=3000, evals=[(dva, "valid")],
                           early_stopping_rounds=100, verbose_eval=200)
     mejor = entrenado.best_iteration
@@ -152,8 +222,14 @@ def main():
     # arboles del archivo sin depender de iteration_range
     bst = entrenado[: mejor + 1]
     bst.save_model(C.MODEL_PATH)
-    pred = lambda d: bst.predict(xgb.DMatrix(d[feats]))
-    p_va, p_te = pred(valid), pred(test)
+    del dtr, dva, entrenado
+    if grande:
+        valid, p_va, _ = predecir_por_anios(bst, C.VALID_YEARS, feats)
+        test, p_te, x_shap = predecir_por_anios(bst, C.TEST_YEARS, feats, muestra=50_000)
+    else:
+        pred = lambda d: bst.predict(xgb.DMatrix(d[feats]))
+        p_va, p_te = pred(valid), pred(test)
+        x_shap = test[feats]
 
     # --- baselines ---
     clim = train.groupby(["cell_id", "mes"])["y"].mean().rename("clim")
@@ -181,7 +257,7 @@ def main():
     # --- figuras ---
     grafico_pr(test["y"].to_numpy(), {"xgboost": p_te, "persistencia 7d": persist(test),
                                       "climatologia celda-mes": clim_de(test)}, C.OUT_FIG / "curva_pr.png")
-    importancia = grafico_shap(bst, test[feats], C.OUT_FIG / "importancia_shap.png")
+    importancia = grafico_shap(bst, x_shap, C.OUT_FIG / "importancia_shap.png")
     pico = test.groupby("fecha")["focos_futuro"].sum().idxmax()
     grafico_mapa(test, p_te, pico, C.OUT_FIG / "mapa_riesgo.png", umbral=thr)
 
