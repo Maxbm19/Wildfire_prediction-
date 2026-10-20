@@ -135,7 +135,11 @@ def focos_api(key, desde: date, hasta: date, celdas, refrescar_dias: int = 10) -
         frames.append(_tramo(key, fuente, d, dias, area, refrescar).assign(fuente=fuente))
         d = fin + timedelta(days=1)
     f = pd.concat(frames, ignore_index=True)
-    return f[FIRMS_COLS + ["fuente"]]
+    # un tramo sin focos llega como CSV con solo el encabezado: pandas lo lee
+    # como texto y contamina el tipo de las columnas al concatenar
+    for col in ("latitude", "longitude", "frp"):
+        f[col] = pd.to_numeric(f[col], errors="coerce")
+    return f.dropna(subset=["latitude", "longitude"])[FIRMS_COLS + ["fuente"]]
 
 
 def poligono_bolivia():

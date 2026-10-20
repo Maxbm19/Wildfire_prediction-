@@ -5,6 +5,7 @@ Helper HTTP compartido por los scripts download_*.py: reintentos con
 backoff y escritura atomica (archivo .part + rename), asi Snakemake
 nunca ve un archivo a medio bajar como si estuviera completo.
 """
+import os
 import time
 from pathlib import Path
 
@@ -15,7 +16,9 @@ def descargar(url: str, destino: Path, params: dict | None = None,
               intentos: int = 4, timeout: int = 300) -> Path:
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp = destino.with_name(destino.name + ".part")
+    # temporal propio de cada proceso: si dos corridas bajan el mismo archivo
+    # a la vez no se pisan (el rename es atomico y gana la ultima, igual de valida)
+    tmp = destino.with_name(f"{destino.name}.{os.getpid()}.part")
     for i in range(1, intentos + 1):
         try:
             with requests.get(url, params=params, stream=True, timeout=timeout) as r:

@@ -63,3 +63,17 @@ def test_area_cubre_toda_la_grilla():
     w, s, e, n = map(float, V.area_grilla(CELDAS).split(","))
     medio_lat, medio_lon = C.GRID_DLAT / 2, C.GRID_DLON / 2    # base: (-65.3125, -20.75, -57.1875, -13.25)
     assert (w, s, e, n) == (-65.0 - medio_lon, -20.5 - medio_lat, -57.5 + medio_lon, -13.5 + medio_lat)
+
+
+def test_tramo_vacio_no_rompe_los_tipos(monkeypatch):
+    """Un tramo sin focos (CSV con solo encabezado) no debe dejar lat/lon
+    como texto al concatenar con los demas."""
+    import io
+    vacio = pd.read_csv(io.StringIO(",".join(V.FIRMS_COLS) + "\n"), dtype={"acq_time": str, "confidence": str})
+    lleno = pd.DataFrame({"latitude": [-17.5], "longitude": [-62.5], "acq_date": ["2026-08-01"],
+                          "acq_time": ["1712"], "confidence": ["n"], "frp": [3.2], "daynight": ["D"]})
+    tramos = iter([vacio, lleno])
+    monkeypatch.setattr(V, "disponibilidad", lambda key: disp(date(2026, 6, 30), date(2026, 7, 1)))
+    monkeypatch.setattr(V, "_tramo", lambda *a, **k: next(tramos))
+    f = V.focos_api("k", date(2026, 7, 27), date(2026, 8, 5), CELDAS)
+    assert f["latitude"].dtype == "float64" and f["longitude"].dtype == "float64" and len(f) == 1

@@ -179,3 +179,27 @@ h2 { font-size: 1rem; line-height: 1.3; }
   .mapa .annotation[data-index="6"], .mapa .annotation[data-index="7"],
   .mapa .annotation[data-index="8"], .mapa .annotation[data-index="9"] { display: none; }
 }
+
+/* tamano de zona + modo, lado a lado (apilados en pantallas chicas) */
+.controles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 600px) { .controles { justify-content: flex-start; } }
+
+/* estado de los datos en vivo */
+.estado { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 6px; font-size: 0.875rem; }
+.estado p { margin: 0; color: var(--ink-2); max-width: 52ch; }
+.estado strong { color: var(--ink); }
+.boton-secundario { background: var(--surface); color: var(--accent); border: 1px solid var(--accent); }
+.boton-secundario:hover { background: var(--accent-soft); }
+
+/* drift */
+.drift { display: grid; gap: 8px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+.drift:empty { display: none; }
+.drift h3 { margin: 0; font-size: 1rem; }
+.tabla-drift { border-collapse: collapse; font-size: 0.875rem; max-width: 640px; }
+.tabla-drift th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 4px 12px 4px 0;
+                  border-bottom: 1px solid var(--line); }
+.tabla-drift td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.etiqueta { font-size: 0.75rem; padding: 1px 6px; border-radius: 999px; background: var(--page); color: var(--ink-2); }
+.etiqueta.alerta { background: #FBE3D6; color: #8A2A0E; }
+.etiqueta.moderado { background: #FCF0D9; color: #7A5200; }
+.etiqueta.estable { background: #E2EFE7; color: #1F5A3F; }

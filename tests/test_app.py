@@ -1,7 +1,8 @@
 """
 Prueba de humo de la interfaz (src/app.py): que arme el mapa, el detalle
 de una zona y el modo sombra con las predicciones de la simulacion
-historica, sin levantar el servidor.
+historica, para cada tamano de zona que tenga modelo y simulacion, sin
+levantar el servidor.
 
     uv run pytest tests/test_app.py
 """
@@ -14,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import config as C  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
-    not (C.LIVE_HIST / "predicciones.parquet").exists() or not C.MODEL_PATH.exists(),
+    not (C.rutas("base")["LIVE_HIST"] / "predicciones.parquet").exists()
+    or not C.rutas("base")["MODEL_PATH"].exists(),
     reason="falta el pipeline o una simulacion (predict.py --historico)")
 
 
@@ -24,24 +26,38 @@ def app():
     return A
 
 
+def _grillas_con_simulacion(A):
+    return [g for g in A.GRILLAS.values() if (g.registro_dir("historico") / "predicciones.parquet").exists()]
+
+
 def test_mapa_detalle_y_sombra(app):
-    dia = app.dias_disponibles("historico")[-1]
-    pred = app.prediccion("historico", dia)
-    _, umbral, _ = app.modelo()
-    sel = int(pred.loc[pred["prob"].idxmax(), "cell_id"])
+    grillas = _grillas_con_simulacion(app)
+    assert grillas
+    for g in grillas:
+        dia = app.dias_disponibles(g, "historico")[-1]
+        pred = app.prediccion(g, "historico", dia)
+        _, umbral, _ = g.modelo()
+        sel = int(pred.loc[pred["prob"].idxmax(), "cell_id"])
 
-    fig = app.fig_mapa(pred, umbral, sel, app.focos_dia("historico", dia))
-    heat = [t for t in fig.data if t.type == "heatmap"][0]
-    assert heat.z.shape == (len(app.LATS), len(app.LONS))
+        fig = app.fig_mapa(g, pred, umbral, sel, app.focos_dia(g, "historico", dia))
+        heat = [t for t in fig.data if t.type == "heatmap"][0]
+        assert heat.z.shape == (len(g.lats), len(g.lons))
 
-    v = app.vector("historico", dia, sel)
-    assert v is not None
-    f = app.factores(v)
-    assert len(f) and f["efecto"].abs().is_monotonic_decreasing
-    assert len(app.lista_factores(f)) == 8          # ejes + 7 factores
+        v = app.vector(g, "historico", dia, sel)
+        assert v is not None
+        f = app.factores(g, v)
+        assert len(f) and f["efecto"].abs().is_monotonic_decreasing
+        assert len(app.lista_factores(f)) == 8          # ejes + 7 factores
 
-    figura, estilo, texto = app._sombra("historico")
-    assert estilo.get("display") != "none" and len(figura.data) == 2
+        figura, estilo, texto = app._sombra(g, "historico")
+        assert estilo.get("display") != "none" and len(figura.data) == 2
+
+
+def test_cada_grilla_usa_sus_rutas(app):
+    for res, g in app.GRILLAS.items():
+        assert g.registro_dir("historico") == C.rutas(res)["LIVE_HIST"]
+        assert g.predicciones_dir("vivo") == C.rutas(res)["DATA_LIVE"] / "predicciones"
+        assert len(g.scz) == int(app.pd.read_parquet(C.rutas(res)["CELLS"])["en_scz"].sum())
 
 
 def test_textos(app):
