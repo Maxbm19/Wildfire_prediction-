@@ -74,7 +74,9 @@ GRID_DLON = 0.625
 # --- dataset y modelo --------------------------------------------------
 DATASET = DATA_PROC / "dataset.parquet"
 CELLS = DATA_PROC / "celdas.parquet"
-FIRES_SCZ = DATA_PROC / "focos_scz.parquet"
+CLIMA_MENSUAL = DATA_PROC / "clima_mensual.parquet"  # media historica por mes y parametro (control de calidad en vivo)
+FIRES_GRID = DATA_PROC / "focos_grilla.parquet"      # focos procesados en la grilla (en_scz marca Santa Cruz)
+FIXED_SOURCES = DATA_PROC / "fuentes_fijas.parquet"  # focos type 2 historicos: mascara para la API NRT
 
 # Target: hay al menos un foco en la celda en los proximos HORIZON_DIAS
 # dias (t+1 .. t+H), usando solo informacion disponible hasta el dia t.
@@ -87,3 +89,32 @@ TEST_YEARS = [2024, 2025]   # 2024 fue el anio record de incendios en Bolivia
 
 MODEL_PATH = MODELS / "xgb_fuego.json"
 METRICS_JSON = OUT_TAB / "metricas.json"
+
+# --- prediccion en vivo (src/predict.py, src/evaluar_sombra.py) ---------
+DATA_LIVE = ROOT / "data" / "live"
+LIVE_PRED = DATA_LIVE / "predicciones"     # un CSV + mapa por dia objetivo
+LIVE_SOMBRA = DATA_LIVE / "sombra"         # registro del modo sombra
+LIVE_HIST = DATA_LIVE / "historico"        # simulaciones con --historico (no ensucian la sombra)
+LIVE_CACHE = DATA_LIVE / "cache"           # respuestas de APIs
+
+# Ventana de historia que necesitan las features: focos_anio_pasado mira
+# hasta t-380; con 400 dias sobra.
+VENTANA_DIAS = 400
+
+# FIRMS API (https://firms.modaps.eosdis.nasa.gov/api/area/). Necesita un
+# MAP_KEY gratuito en la variable FIRMS_MAP_KEY (o en un archivo .env).
+# SP = procesamiento estandar (el mismo del archivo anual, con meses de
+# atraso); NRT = casi tiempo real (~3 h despues del paso del satelite).
+FIRMS_API = "https://firms.modaps.eosdis.nasa.gov/api"
+FIRMS_API_SP = "VIIRS_SNPP_SP"     # mismo sensor que el entrenamiento: no mezclar
+FIRMS_API_NRT = "VIIRS_SNPP_NRT"   # con NOAA-20/21 (cambiaria los conteos)
+FIRMS_API_DIAS = 5                 # maximo de dias por request
+# Ultimo dia (UTC) cubierto por los archivos anuales; desde ahi, API.
+FIRMS_ARCHIVO_HASTA = f"{YEARS[-1]}-12-31"
+
+# Open-Meteo (sin key): cubre los dias que POWER todavia no publico (~3)
+# y se empalma a la escala de POWER con una regresion por celda.
+OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_PAST_DAYS = 92          # maximo del API; da ~89 dias de solape con POWER
+EMPALME_MIN_DIAS = 30              # solape minimo para ajustar por celda
+TIMEZONE = "America/La_Paz"

@@ -22,4 +22,5 @@ package = false
 [dependency-groups]
 dev = [
     "ipykernel>=6.29",
+    "pytest>=9.1.1",
 ]

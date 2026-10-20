@@ -56,23 +56,54 @@ def armar_celdas(lats, lons, poly):
 
 
 # --- 2. focos FIRMS ----------------------------------------------------
+FIRMS_COLS = ["latitude", "longitude", "acq_date", "acq_time", "confidence", "frp", "daynight"]
+FIJA_RES = 0.005   # ~550 m: radio para reconocer una fuente fija (industria, quemador)
+
+
 def _confianza_ok(conf: pd.Series) -> pd.Series:
     if C.FIRMS_SOURCE == "modis":          # MODIS: 0-100
         return pd.to_numeric(conf, errors="coerce") >= 30
-    return ~conf.astype(str).str.lower().isin(C.FIRMS_CONF_EXCLUIR)  # VIIRS: l/n/h
+    # VIIRS: l/n/h en el archivo anual; la API NRT puede traer low/nominal/high
+    return ~conf.astype(str).str.lower().str[0].isin(C.FIRMS_CONF_EXCLUIR)
 
 
-def cargar_focos(poly):
-    cols = ["latitude", "longitude", "acq_date", "acq_time", "confidence", "frp", "daynight", "type"]
+def leer_focos_archivo(years):
     frames = []
-    for y in C.YEARS:
+    for y in years:
         path = C.FIRMS_DIR / f"{C.FIRMS_SOURCE}_{y}_Bolivia.csv"
-        frames.append(pd.read_csv(path, usecols=cols, dtype={"acq_time": str, "confidence": str}))
-    f = pd.concat(frames, ignore_index=True)
-    n0 = len(f)
-    f = f[(f["type"] == C.FIRMS_TYPE_VEGETACION) & _confianza_ok(f["confidence"])].copy()
+        frames.append(pd.read_csv(path, usecols=FIRMS_COLS + ["type"],
+                                  dtype={"acq_time": str, "confidence": str}))
+    return pd.concat(frames, ignore_index=True)
 
-    hhmm = f["acq_time"].str.zfill(4)
+
+def _claves_fijas(lat, lon):
+    return (np.round(np.asarray(lat) / FIJA_RES).astype(np.int64) * 100_000
+            + np.round(np.asarray(lon) / FIJA_RES).astype(np.int64))
+
+
+def en_fuente_fija(f, fijas):
+    """True para focos a <= ~1 pixel de una fuente fija conocida (type 2 del
+    archivo historico). La API NRT no trae la columna `type`, asi que esta
+    mascara cumple ese papel en vivo."""
+    if fijas is None or fijas.empty:
+        return np.zeros(len(f), dtype=bool)
+    base = _claves_fijas(fijas["latitude"], fijas["longitude"])
+    claves = np.unique(np.concatenate([base + di * 100_000 + dj
+                                       for di in (-1, 0, 1) for dj in (-1, 0, 1)]))
+    return np.isin(_claves_fijas(f["latitude"], f["longitude"]), claves)
+
+
+def procesar_focos(f, poly, fijas=None):
+    """Filtra (vegetacion, confianza), pasa a fecha local y asigna celda.
+    `f` puede venir del archivo anual (con `type`) o de la API (sin `type`:
+    se usa la mascara de fuentes fijas)."""
+    if "type" in f.columns and f["type"].notna().all():
+        f = f[f["type"] == C.FIRMS_TYPE_VEGETACION]
+    else:
+        f = f[~en_fuente_fija(f, fijas)]
+    f = f[_confianza_ok(f["confidence"])].copy()
+
+    hhmm = f["acq_time"].astype(str).str.zfill(4)
     minutos = hhmm.str[:2].astype(int) * 60 + hhmm.str[2:].astype(int)
     utc = pd.to_datetime(f["acq_date"]) + pd.to_timedelta(minutos, unit="min")
     f["fecha"] = (utc + pd.Timedelta(hours=C.UTC_OFFSET_HORAS)).dt.normalize()
@@ -80,15 +111,23 @@ def cargar_focos(poly):
     f["cell_lat"] = np.round(f["latitude"] / C.GRID_DLAT) * C.GRID_DLAT
     f["cell_lon"] = np.round(f["longitude"] / C.GRID_DLON) * C.GRID_DLON
     f["en_scz"] = shapely.contains_xy(poly, f["longitude"].to_numpy(), f["latitude"].to_numpy())
-    print(f"focos Bolivia: {n0:,} crudos -> {len(f):,} vegetacion/confianza ok "
-          f"-> {f['en_scz'].sum():,} dentro de {C.DEPARTAMENTO}")
     return f
+
+
+def cargar_focos(poly):
+    crudos = leer_focos_archivo(C.YEARS)
+    fijas = crudos.loc[crudos["type"] == 2, ["latitude", "longitude"]]
+    f = procesar_focos(crudos, poly)
+    print(f"focos Bolivia: {len(crudos):,} crudos -> {len(f):,} vegetacion/confianza ok "
+          f"-> {f['en_scz'].sum():,} dentro de {C.DEPARTAMENTO}")
+    return f, fijas
 
 
 def conteos_anchos(f, celdas, fechas):
     """Matriz dia x celda con la cantidad de focos."""
-    key = celdas.set_index(["lat", "lon"])["cell_id"]
-    f = f.join(key, on=["cell_lat", "cell_lon"], how="inner")
+    if "cell_id" not in f.columns:      # los de focos_en_grilla ya traen la celda
+        key = celdas.set_index(["lat", "lon"])["cell_id"]
+        f = f.join(key, on=["cell_lat", "cell_lon"], how="inner")
     w = f.groupby(["fecha", "cell_id"]).size().unstack(fill_value=0)
     return w.reindex(index=fechas, columns=celdas["cell_id"], fill_value=0).astype("float32")
 
@@ -104,6 +143,12 @@ def leer_power(path):
 
 def clima_ancho(param, celdas, fechas):
     df = pd.concat([leer_power(C.POWER_DIR / f"{param}_{y}.csv") for y in C.YEARS])
+    return power_ancho(df, param, celdas, fechas)
+
+
+def power_ancho(df, param, celdas, fechas):
+    """Tabla larga de POWER (LAT, LON, fecha, param) -> matriz dia x celda."""
+    df = df.copy()
     df[param] = df[param].replace(-999, np.nan)
     key = celdas.set_index(["lat", "lon"])["cell_id"]
     df = df.join(key, on=["LAT", "LON"], how="inner")
@@ -176,6 +221,40 @@ def target(focos, h):
     return futuro
 
 
+def a_filas(F, fechas, scz, celdas):
+    """Features anchas -> una fila por (fecha, celda de Santa Cruz), con
+    ubicacion y estacionalidad. La usan el entrenamiento (todas las fechas)
+    y predict.py (un solo dia), asi ambos arman las features igual."""
+    fechas = pd.DatetimeIndex(fechas)
+    pos = F["focos_hoy"].index.get_indexer(fechas)
+    if (pos < 0).any():
+        raise ValueError("hay fechas pedidas fuera de la ventana de features")
+    n_d, n_c = len(fechas), len(scz)
+    df = pd.DataFrame({
+        "fecha": np.repeat(fechas.to_numpy(), n_c),
+        "cell_id": np.tile(scz, n_d),
+    })
+    for nombre, w in F.items():
+        df[nombre] = w[scz].to_numpy(dtype="float32")[pos].ravel()
+    df = df.merge(celdas[["cell_id", "lat", "lon", "frac_area"]], on="cell_id", how="left")
+
+    doy = df["fecha"].dt.dayofyear
+    df["doy_sin"] = np.sin(2 * np.pi * doy / 365.25).astype("float32")
+    df["doy_cos"] = np.cos(2 * np.pi * doy / 365.25).astype("float32")
+    df["mes"] = df["fecha"].dt.month.astype("int8")
+    return df
+
+
+def focos_en_grilla(f, celdas):
+    """Focos procesados que caen en alguna celda de la grilla (para vecinas)."""
+    key = celdas.set_index(["lat", "lon"])["cell_id"]
+    f = f.join(key, on=["cell_lat", "cell_lon"], how="inner")
+    cols = ["latitude", "longitude", "fecha", "frp", "confidence", "daynight",
+            "cell_lat", "cell_lon", "cell_id", "en_scz"]
+    cols += [c for c in ("fuente",) if c in f.columns]   # origen del dato en vivo (archivo/SP/NRT)
+    return f[cols].reset_index(drop=True)
+
+
 # --- armado ------------------------------------------------------------
 def main():
     poly = poligono_scz()
@@ -188,34 +267,25 @@ def main():
     scz = celdas.loc[celdas["en_scz"], "cell_id"].to_numpy()
     print(f"grilla {nlat}x{nlon} = {len(celdas)} celdas; {len(scz)} tocan {C.DEPARTAMENTO}")
 
-    f = cargar_focos(poly)
-    f[f["en_scz"]].drop(columns=["en_scz"]).to_parquet(C.FIRES_SCZ, index=False)
+    f, fijas = cargar_focos(poly)
+    focos_en_grilla(f, celdas).to_parquet(C.FIRES_GRID, index=False)
+    fijas.to_parquet(C.FIXED_SOURCES, index=False)
     focos = conteos_anchos(f[f["en_scz"]], celdas, fechas)
     focos_bbox = conteos_anchos(f, celdas, fechas)
 
     clima = {p: clima_ancho(p, celdas, fechas) for p in C.POWER_PARAMS}
     faltantes = {p: float(w[scz].isna().to_numpy().mean()) for p, w in clima.items()}
     print("faltantes clima (fraccion):", {p: round(v, 4) for p, v in faltantes.items() if v > 0} or "ninguno")
+    # climatologia mensual (media sobre celdas de Santa Cruz): referencia para
+    # detectar en vivo datos de POWER corruptos (ver fuentes_vivo.validar_power)
+    pd.DataFrame({p: w[scz].mean(axis=1).groupby(w.index.month).mean() for p, w in clima.items()}
+                 ).rename_axis("mes").to_parquet(C.CLIMA_MENSUAL)
 
     F = features(clima, focos, focos_bbox, nlat, nlon)
     futuro = target(focos, C.HORIZON_DIAS)
 
-    # ancho -> largo, solo celdas de Santa Cruz (orden: fecha, celda)
-    n_d, n_c = len(fechas), len(scz)
-    df = pd.DataFrame({
-        "fecha": np.repeat(fechas.to_numpy(), n_c),
-        "cell_id": np.tile(scz, n_d),
-    })
-    for nombre, w in F.items():
-        df[nombre] = w[scz].to_numpy(dtype="float32").ravel()
+    df = a_filas(F, fechas, scz, celdas)
     df["focos_futuro"] = futuro[scz].to_numpy(dtype="float32").ravel()
-    df = df.merge(celdas[["cell_id", "lat", "lon", "frac_area"]], on="cell_id", how="left")
-
-    doy = df["fecha"].dt.dayofyear
-    df["doy_sin"] = np.sin(2 * np.pi * doy / 365.25).astype("float32")
-    df["doy_cos"] = np.cos(2 * np.pi * doy / 365.25).astype("float32")
-    df["mes"] = df["fecha"].dt.month.astype("int8")
-
     df = df[df["focos_futuro"].notna()].copy()
     df["y"] = (df["focos_futuro"] > 0).astype("int8")
 

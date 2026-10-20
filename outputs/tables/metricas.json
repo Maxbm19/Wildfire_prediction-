@@ -24,6 +24,7 @@
     ]
   },
   "mejor_iteracion": 317,
+  "umbral_alerta": 0.3459,
   "metricas": {
     "valid 2022-23": {
       "xgboost": {
@@ -132,26 +133,26 @@
     "recall": 0.7455
   },
   "importancia_shap_top20": {
-    "focos_30d": 0.5375,
-    "dias_desde_foco": 0.5362,
-    "focos_7d": 0.4143,
-    "focos_hoy": 0.3919,
-    "prectotcorr": 0.3277,
-    "focos_vecinos_hoy": 0.2174,
-    "frac_area": 0.2135,
-    "focos_anio_pasado": 0.1773,
-    "focos_365d": 0.1623,
-    "qv2m": 0.1293,
-    "lat": 0.1166,
-    "lon": 0.1096,
-    "rh2m": 0.1023,
-    "doy_sin": 0.0768,
-    "doy_cos": 0.0754,
-    "vpd_aprox": 0.0748,
-    "ps": 0.0686,
-    "amplitud_termica": 0.0643,
-    "lluvia_7a14d": 0.0543,
-    "focos_vecinos_7d": 0.0538
+    "focos_30d": 0.5447,
+    "dias_desde_foco": 0.5439,
+    "focos_7d": 0.4125,
+    "focos_hoy": 0.3973,
+    "prectotcorr": 0.3281,
+    "focos_vecinos_hoy": 0.2179,
+    "frac_area": 0.1917,
+    "focos_anio_pasado": 0.186,
+    "focos_365d": 0.1672,
+    "qv2m": 0.1168,
+    "lat": 0.105,
+    "lon": 0.1011,
+    "rh2m": 0.0986,
+    "amplitud_termica": 0.0689,
+    "doy_cos": 0.068,
+    "doy_sin": 0.067,
+    "vpd_aprox": 0.0651,
+    "ps": 0.0546,
+    "focos_vecinos_7d": 0.0531,
+    "lluvia_7a14d": 0.0515
   },
   "features": [
     "t2m_max",

@@ -63,7 +63,9 @@ rule dataset:
     output:
         f"{PROC}/dataset.parquet",
         f"{PROC}/celdas.parquet",
-        f"{PROC}/focos_scz.parquet",
+        f"{PROC}/focos_grilla.parquet",
+        f"{PROC}/fuentes_fijas.parquet",
+        f"{PROC}/clima_mensual.parquet",
     shell:
         f"{PY} src/build_dataset.py"
 
@@ -71,8 +73,8 @@ rule dataset:
 rule train:
     input:
         f"{PROC}/dataset.parquet",
-        f"{PROC}/focos_scz.parquet",
-        "src/train.py",
+        f"{PROC}/focos_grilla.parquet",
+        "src/train.py", "src/mapas.py",
     output:
         f"{TAB}/metricas.json",
         f"{TAB}/metricas.md",
