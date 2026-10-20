@@ -5,7 +5,11 @@ __pycache__/
 # uv / entorno (uv.lock SÍ se versiona)
 .venv/
 
+# Secretos (MAP_KEY de FIRMS): ver .env.example
+.env
+
 # Datos crudos y procesados (no versionar; se regeneran con el pipeline, ver README)
+# Incluye data/live/: predicciones diarias, registro del modo sombra y caches de APIs
 /data/
 
 # Modelos serializados (se regeneran con `uv run snakemake -c1`)

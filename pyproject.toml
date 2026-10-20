@@ -13,6 +13,7 @@ dependencies = [
     "xgboost>=2.0",
     "matplotlib>=3.8",
     "snakemake>=8.0",
+    "dash>=4.4.1",
 ]
 
 # proyecto de scripts (no es un paquete instalable)
@@ -22,4 +23,5 @@ package = false
 [dependency-groups]
 dev = [
     "ipykernel>=6.29",
+    "pytest>=9.1.1",
 ]

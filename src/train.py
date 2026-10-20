@@ -31,12 +31,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import xgboost as xgb
-from matplotlib.patches import Rectangle
 from sklearn.metrics import (average_precision_score, brier_score_loss,
                              precision_recall_curve, roc_auc_score)
 
 import config as C
 from build_dataset import poligono_scz
+from mapas import dibujar_riesgo
 
 NO_FEATURES = {"fecha", "cell_id", "y", "focos_futuro"}
 
@@ -125,31 +125,14 @@ def grafico_shap(bst, X, path, n=50_000, top=20):
     return imp.sort_values(ascending=False).astype(float).round(4).to_dict()
 
 
-def grafico_mapa(test, p, fecha, path):
+def grafico_mapa(test, p, fecha, path, umbral):
     """Riesgo predicho para `fecha` + 1 dia vs focos observados ese dia."""
-    dia = test.assign(p=p).loc[lambda d: d["fecha"] == fecha]
-    focos = pd.read_parquet(C.FIRES_SCZ, columns=["latitude", "longitude", "fecha"])
-    obs = focos[focos["fecha"] == fecha + pd.Timedelta(days=C.HORIZON_DIAS)]
-    poly = poligono_scz()
-
-    fig, ax = plt.subplots(figsize=(7, 7))
-    cmap, vmax = plt.get_cmap("YlOrRd"), max(dia["p"].max(), 1e-6)
-    for r in dia.itertuples():
-        ax.add_patch(Rectangle((r.lon - C.GRID_DLON / 2, r.lat - C.GRID_DLAT / 2), C.GRID_DLON, C.GRID_DLAT,
-                               facecolor=cmap(r.p / vmax), edgecolor="white", lw=0.3))
-    for g in getattr(poly, "geoms", [poly]):
-        ax.plot(*g.exterior.xy, color="black", lw=1)
-    ax.scatter(obs["longitude"], obs["latitude"], s=2, c="#2c3e50", alpha=0.5, label=f"focos observados ({len(obs):,})")
-    sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(0, vmax))
-    fig.colorbar(sm, ax=ax, shrink=0.7, label="probabilidad de foco")
+    dia = test.assign(prob=p).loc[lambda d: d["fecha"] == fecha]
+    focos = pd.read_parquet(C.FIRES_GRID, columns=["latitude", "longitude", "fecha", "en_scz"])
+    obs = focos[focos["en_scz"] & (focos["fecha"] == fecha + pd.Timedelta(days=C.HORIZON_DIAS))]
     dia_obj = (fecha + pd.Timedelta(days=C.HORIZON_DIAS)).date()
-    ax.set(title=f"Riesgo predicho para {dia_obj} (con datos hasta {fecha.date()})",
-           xlabel="lon", ylabel="lat", aspect="equal")
-    ax.autoscale_view()
-    ax.legend(loc="lower left")
-    fig.tight_layout()
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
+    dibujar_riesgo(dia, poligono_scz(), path, obs=obs, umbral=umbral,
+                   titulo=f"Riesgo predicho para {dia_obj} (con datos hasta {fecha.date()})")
 
 
 def main():
@@ -162,10 +145,14 @@ def main():
     # --- XGBoost ---
     dtr = xgb.DMatrix(train[feats], label=train["y"])
     dva = xgb.DMatrix(valid[feats], label=valid["y"])
-    bst = xgb.train(PARAMS, dtr, num_boost_round=3000, evals=[(dva, "valid")],
-                    early_stopping_rounds=100, verbose_eval=200)
+    entrenado = xgb.train(PARAMS, dtr, num_boost_round=3000, evals=[(dva, "valid")],
+                          early_stopping_rounds=100, verbose_eval=200)
+    mejor = entrenado.best_iteration
+    # se guarda recortado a la mejor iteracion: asi predict.py usa todos los
+    # arboles del archivo sin depender de iteration_range
+    bst = entrenado[: mejor + 1]
     bst.save_model(C.MODEL_PATH)
-    pred = lambda d: bst.predict(xgb.DMatrix(d[feats]), iteration_range=(0, bst.best_iteration + 1))
+    pred = lambda d: bst.predict(xgb.DMatrix(d[feats]))
     p_va, p_te = pred(valid), pred(test)
 
     # --- baselines ---
@@ -196,13 +183,14 @@ def main():
                                       "climatologia celda-mes": clim_de(test)}, C.OUT_FIG / "curva_pr.png")
     importancia = grafico_shap(bst, test[feats], C.OUT_FIG / "importancia_shap.png")
     pico = test.groupby("fecha")["focos_futuro"].sum().idxmax()
-    grafico_mapa(test, p_te, pico, C.OUT_FIG / "mapa_riesgo.png")
+    grafico_mapa(test, p_te, pico, C.OUT_FIG / "mapa_riesgo.png", umbral=thr)
 
     salida = {
         "horizonte_dias": C.HORIZON_DIAS,
         "fuente_focos": C.FIRMS_SOURCE,
         "split": {"train": C.TRAIN_YEARS, "valid": C.VALID_YEARS, "test": C.TEST_YEARS},
-        "mejor_iteracion": int(bst.best_iteration),
+        "mejor_iteracion": int(mejor),
+        "umbral_alerta": round(float(thr), 4),   # lo usa predict.py
         "metricas": res,
         "punto_operacion_test (umbral F1 elegido en valid)": op,
         "importancia_shap_top20": importancia,

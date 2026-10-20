@@ -1,0 +1,54 @@
+{
+  "test": [
+    2024,
+    2025
+  ],
+  "resolucion_fina": "025",
+  "metricas": {
+    "foco en el cuadro de ~27 km": {
+      "modelo fino": {
+        "pr_auc": 0.6669,
+        "roc_auc": 0.9361,
+        "recall_top10": 0.6713,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0813,
+        "brier": 0.0433
+      },
+      "modelo base repartido": {
+        "pr_auc": 0.4958,
+        "roc_auc": 0.9047,
+        "recall_top10": 0.5635,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0813,
+        "brier": 0.0989
+      },
+      "persistencia 7d (cuadro)": {
+        "pr_auc": 0.5077,
+        "roc_auc": 0.8667,
+        "recall_top10": 0.5919,
+        "recall_top10_max": 1.0,
+        "tasa_base": 0.0813
+      }
+    },
+    "foco en la celda de 55 × 65 km": {
+      "modelo base": {
+        "pr_auc": 0.7841,
+        "roc_auc": 0.9287,
+        "recall_top10": 0.4712,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.0756
+      },
+      "modelo fino juntado": {
+        "pr_auc": 0.7665,
+        "roc_auc": 0.9229,
+        "recall_top10": 0.4603,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.0807
+      }
+    }
+  },
+  "cuadros_finos_sin_celda_base": 0.0,
+  "celdas_base_con_cuadros_finos": 0.9848
+}

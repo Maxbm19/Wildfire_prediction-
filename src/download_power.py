@@ -23,18 +23,21 @@ def ruta(param: str, year: int):
     return C.POWER_DIR / f"{param}_{year}.csv"
 
 
-def bajar(param: str, year: int):
-    destino = ruta(param, year)
+def bajar(param: str, year: int, destino=None, hasta=None):
+    """Baja un anio de `param`. `destino` y `hasta` (date) los usa el modo en
+    vivo para el anio en curso, que se cachea aparte y se corta en hoy."""
+    destino = destino or ruta(param, year)
     if destino.exists():
         print(f"ya existe {destino.name}")
-        return
+        return destino
     lat_min, lat_max, lon_min, lon_max = C.BBOX
+    fin = hasta.strftime("%Y%m%d") if hasta else f"{year}1231"
     params = {
         "latitude-min": lat_min, "latitude-max": lat_max,
         "longitude-min": lon_min, "longitude-max": lon_max,
         "parameters": param,
         "community": "AG",
-        "start": f"{year}0101", "end": f"{year}1231",
+        "start": f"{year}0101", "end": fin,
         "format": "CSV",
     }
     descargar(C.POWER_URL, destino, params=params)
@@ -45,6 +48,7 @@ def bajar(param: str, year: int):
         raise RuntimeError(f"POWER devolvio un error para {param} {year}: {head[:300]}")
     print(f"ok {destino.name}")
     time.sleep(1)  # ser amables con el API (la doc advierte bloqueos)
+    return destino
 
 
 def main(pares):
