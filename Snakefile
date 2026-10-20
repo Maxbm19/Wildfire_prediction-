@@ -4,6 +4,8 @@
 #     uv run snakemake -c1            # ejecuta todo lo que falte
 #     uv run snakemake -c1 -n         # dry-run
 #     uv run snakemake -c1 -F         # fuerza recomputar todo
+#     WF_RES=025 uv run snakemake -c1 # cuadros de ~27 km (ver config.RESOLUCIONES):
+#                                     # mismos crudos, productos en carpetas g025/
 #
 # -c1 a proposito: las descargas van en serie para no saturar los APIs
 # de la NASA (la doc de POWER advierte bloqueos por exceso de requests).
@@ -17,11 +19,13 @@ import sys
 sys.path.insert(0, "src")
 import config as C
 
-RAW  = "data/raw"
-PROC = "data/processed"
-FIG  = "outputs/figures"
-TAB  = "outputs/tables"
-PY   = "uv run python"
+rel = lambda p: str(p.relative_to(C.ROOT))
+RAW   = "data/raw"
+PROC  = rel(C.DATA_PROC)       # data/processed (o data/processed/g025 con WF_RES=025)
+FIG   = rel(C.OUT_FIG)
+TAB   = rel(C.OUT_TAB)
+MODEL = rel(C.MODEL_PATH)
+PY    = "uv run python"        # hereda WF_RES del entorno
 
 FIRMS = expand(f"{RAW}/firms/{C.FIRMS_SOURCE}_{{year}}_Bolivia.csv", year=C.YEARS)
 POWER = expand(f"{RAW}/power/{{param}}_{{year}}.csv", param=C.POWER_PARAMS, year=C.YEARS)
@@ -33,6 +37,7 @@ rule all:
         f"{FIG}/curva_pr.png",
         f"{FIG}/importancia_shap.png",
         f"{FIG}/mapa_riesgo.png",
+        [] if C.GRID_NATIVA else f"{TAB}/comparacion_resoluciones.md",
 
 # 1. Limite departamental (poligono de Santa Cruz)
 rule limite:
@@ -81,6 +86,16 @@ rule train:
         f"{FIG}/curva_pr.png",
         f"{FIG}/importancia_shap.png",
         f"{FIG}/mapa_riesgo.png",
-        "models/xgb_fuego.json",
+        MODEL,
     shell:
         f"{PY} src/train.py"
+
+# 6. Solo grillas finas: el modelo fino contra el base sobre la misma pregunta
+rule comparar:
+    input:
+        MODEL, rel(C.rutas("base")["MODEL_PATH"]), "src/comparar_resoluciones.py",
+    output:
+        f"{TAB}/comparacion_resoluciones.md",
+        f"{TAB}/comparacion_resoluciones.json",
+    shell:
+        f"{PY} src/comparar_resoluciones.py"

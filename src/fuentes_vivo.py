@@ -45,7 +45,17 @@ def hoy_local() -> date:
 
 
 # --- FIRMS --------------------------------------------------------------
+def exigir_grilla_base():
+    """Las grillas finas (WF_RES) por ahora son solo para entrenar y simular
+    con --historico: el control de calidad de POWER y el empalme con
+    Open-Meteo estan validados en la grilla base."""
+    if not C.GRID_NATIVA:
+        raise SystemExit(f"La grilla WF_RES={C.RES} todavia no se usa en vivo; "
+                         "usa --historico o corre sin WF_RES.")
+
+
 def map_key(requerida: bool = True):
+    exigir_grilla_base()
     key = os.environ.get("FIRMS_MAP_KEY")
     env = C.ROOT / ".env"
     if not key and env.exists():
@@ -171,6 +181,7 @@ def power_ventana(desde: date, hasta: date, historico=False, factor_lluvia=None)
             if not arch.exists():
                 if historico:
                     raise SystemExit(f"--historico: falta {arch.name}")
+                exigir_grilla_base()
                 arch, en_vivo = C.LIVE_CACHE / "power" / f"{p}_{y}.csv", True
                 if arch.exists() and time.time() - arch.stat().st_mtime > 6 * 3600:
                     arch.unlink()

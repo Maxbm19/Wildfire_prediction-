@@ -6,15 +6,49 @@ de datos y parametros del modelo. Rutas absolutas derivadas de la
 raiz del repo, asi los scripts funcionan sin importar el cwd (clave
 para Snakemake y uv).
 """
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# --- resolucion de la grilla ---------------------------------------------
+# "base": la grilla nativa de POWER / MERRA-2 (0.5 x 0.625 grados, ~55 x 65
+#         km): cada celda tiene su propio dato de clima.
+# "025":  cuadros de 0.25 x 0.25 grados (~27 x 27 km). Los focos se cuentan
+#         a esa escala; el clima de POWER se interpola (bilineal) a cada
+#         cuadro, porque POWER no tiene mas detalle.
+# Se elige con la variable de entorno WF_RES (por defecto "base"). Cada
+# resolucion guarda dataset, modelo y salidas en carpetas propias, asi el
+# experimento no pisa el modelo base que usan predict.py y la app.
+RESOLUCIONES = {
+    "base": dict(dlat=0.5, dlon=0.625, origen_lat=0.0, origen_lon=0.0, nativa=True, km="55 × 65"),
+    "025": dict(dlat=0.25, dlon=0.25, origen_lat=0.125, origen_lon=0.125, nativa=False, km="27 × 27"),
+}
+RES = os.environ.get("WF_RES", "base")
+if RES not in RESOLUCIONES:
+    raise SystemExit(f"WF_RES={RES!r} no existe; opciones: {', '.join(RESOLUCIONES)}")
+
 DATA_RAW = ROOT / "data" / "raw"
-DATA_PROC = ROOT / "data" / "processed"
-MODELS = ROOT / "models"
-OUT_FIG = ROOT / "outputs" / "figures"
-OUT_TAB = ROOT / "outputs" / "tables"
+
+
+def rutas(res: str) -> dict:
+    """Rutas de los productos de una resolucion (la base usa las de siempre)."""
+    sub = "" if res == "base" else f"g{res}"
+    proc, models = ROOT / "data" / "processed" / sub, ROOT / "models" / sub
+    fig, tab = ROOT / "outputs" / "figures" / sub, ROOT / "outputs" / "tables" / sub
+    live = ROOT / "data" / "live" / sub   # cell_id cambia de significado entre grillas: no mezclar registros
+    return dict(
+        DATA_PROC=proc, MODELS=models, OUT_FIG=fig, OUT_TAB=tab,
+        DATA_LIVE=live, LIVE_PRED=live / "predicciones", LIVE_SOMBRA=live / "sombra", LIVE_HIST=live / "historico",
+        DATASET=proc / "dataset.parquet", CELLS=proc / "celdas.parquet",
+        CLIMA_MENSUAL=proc / "clima_mensual.parquet", FIRES_GRID=proc / "focos_grilla.parquet",
+        FIXED_SOURCES=proc / "fuentes_fijas.parquet",
+        MODEL_PATH=models / "xgb_fuego.json", METRICS_JSON=tab / "metricas.json",
+    )
+
+
+_R = rutas(RES)
+DATA_PROC, MODELS, OUT_FIG, OUT_TAB = _R["DATA_PROC"], _R["MODELS"], _R["OUT_FIG"], _R["OUT_TAB"]
 for _d in (DATA_RAW, DATA_PROC, MODELS, OUT_FIG, OUT_TAB):
     _d.mkdir(parents=True, exist_ok=True)
 
@@ -68,15 +102,21 @@ POWER_PARAMS = [
 ]
 # Descartados: ALLSKY_SFC_SW_DWN viene en otra grilla (CERES 1 grado) y
 # WD2M trae valores de relleno en la region.
-GRID_DLAT = 0.5
-GRID_DLON = 0.625
+POWER_DLAT, POWER_DLON = 0.5, 0.625   # grilla del clima (MERRA-2), en cualquier resolucion
+
+_G = RESOLUCIONES[RES]
+GRID_DLAT, GRID_DLON = _G["dlat"], _G["dlon"]
+# centros de celda en origen + k * paso (base: multiplos exactos del paso)
+GRID_ORIGEN_LAT, GRID_ORIGEN_LON = _G["origen_lat"], _G["origen_lon"]
+GRID_NATIVA = _G["nativa"]
+GRID_KM = _G["km"]
 
 # --- dataset y modelo --------------------------------------------------
-DATASET = DATA_PROC / "dataset.parquet"
-CELLS = DATA_PROC / "celdas.parquet"
-CLIMA_MENSUAL = DATA_PROC / "clima_mensual.parquet"  # media historica por mes y parametro (control de calidad en vivo)
-FIRES_GRID = DATA_PROC / "focos_grilla.parquet"      # focos procesados en la grilla (en_scz marca Santa Cruz)
-FIXED_SOURCES = DATA_PROC / "fuentes_fijas.parquet"  # focos type 2 historicos: mascara para la API NRT
+DATASET = _R["DATASET"]
+CELLS = _R["CELLS"]
+CLIMA_MENSUAL = _R["CLIMA_MENSUAL"]   # media historica por mes y parametro (control de calidad en vivo)
+FIRES_GRID = _R["FIRES_GRID"]         # focos procesados en la grilla (en_scz marca Santa Cruz)
+FIXED_SOURCES = _R["FIXED_SOURCES"]   # focos type 2 historicos: mascara para la API NRT
 
 # Target: hay al menos un foco en la celda en los proximos HORIZON_DIAS
 # dias (t+1 .. t+H), usando solo informacion disponible hasta el dia t.
@@ -87,15 +127,16 @@ TRAIN_YEARS = list(range(2012, 2022))
 VALID_YEARS = [2022, 2023]
 TEST_YEARS = [2024, 2025]   # 2024 fue el anio record de incendios en Bolivia
 
-MODEL_PATH = MODELS / "xgb_fuego.json"
-METRICS_JSON = OUT_TAB / "metricas.json"
+MODEL_PATH = _R["MODEL_PATH"]
+METRICS_JSON = _R["METRICS_JSON"]
 
 # --- prediccion en vivo (src/predict.py, src/evaluar_sombra.py) ---------
-DATA_LIVE = ROOT / "data" / "live"
-LIVE_PRED = DATA_LIVE / "predicciones"     # un CSV + mapa por dia objetivo
-LIVE_SOMBRA = DATA_LIVE / "sombra"         # registro del modo sombra
-LIVE_HIST = DATA_LIVE / "historico"        # simulaciones con --historico (no ensucian la sombra)
-LIVE_CACHE = DATA_LIVE / "cache"           # respuestas de APIs
+# (por resolucion: con WF_RES=025 todo va a data/live/g025/)
+DATA_LIVE = _R["DATA_LIVE"]
+LIVE_PRED = _R["LIVE_PRED"]                # un CSV + mapa por dia objetivo
+LIVE_SOMBRA = _R["LIVE_SOMBRA"]            # registro del modo sombra
+LIVE_HIST = _R["LIVE_HIST"]                # simulaciones con --historico (no ensucian la sombra)
+LIVE_CACHE = ROOT / "data" / "live" / "cache"   # respuestas de APIs: iguales para cualquier grilla
 
 # Ventana de historia que necesitan las features: focos_anio_pasado mira
 # hasta t-380; con 400 dias sobra.

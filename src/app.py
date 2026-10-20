@@ -17,9 +17,11 @@ Dos fuentes de predicciones, que escribe predict.py:
 La app solo lee esos archivos; los botones "Calcular" y "Predecir hoy"
 llaman a predict.predecir() igual que la linea de comandos.
 
-    uv run python src/app.py        # http://127.0.0.1:8050
+    uv run python src/app.py                      # http://127.0.0.1:8050
+    WF_RES=025 PORT=8051 uv run python src/app.py # cuadros de ~27 km
 """
 import json
+import os
 from datetime import date, timedelta
 
 import numpy as np
@@ -491,7 +493,7 @@ def elegir_zona(click, _filas):
               Input("refrescar", "data"), prevent_initial_call=True)
 def dibujar_dia(modo, fecha, sel, _r):
     _, umbral, version = modelo()
-    estado = f"Modelo {version}, alerta desde {pct(umbral)} de riesgo. Cada zona mide unos 55 × 65 km."
+    estado = f"Modelo {version}, alerta desde {pct(umbral)} de riesgo. Cada zona mide unos {C.GRID_KM} km."
     if not fecha:
         return fig_mapa(None, umbral), "", [], estado, {"display": "none"}
     dia = date.fromisoformat(fecha)
@@ -655,4 +657,4 @@ def _sombra(modo):
 
 
 if __name__ == "__main__":
-    app.run(debug=False, host="127.0.0.1", port=8050)
+    app.run(debug=False, host="127.0.0.1", port=int(os.environ.get("PORT", 8050)))

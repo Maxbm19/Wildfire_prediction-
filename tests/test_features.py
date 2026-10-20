@@ -52,7 +52,7 @@ def test_target_mira_solo_el_futuro():
 
 
 def test_asignacion_a_celda_merra2():
-    cel = lambda lon: np.round(lon / C.GRID_DLON) * C.GRID_DLON
+    cel = lambda lon: np.round(lon / 0.625) * 0.625     # grilla base, sin importar WF_RES
     assert cel(-64.68) == -64.375 and cel(-64.70) == -65.0 and cel(-57.45) == -57.5
 
 
@@ -83,3 +83,31 @@ def test_empalme_lluvia_sin_intercepto():
     x.iloc[-1] = 0.0                         # dia seco en Open-Meteo
     out, _, _ = empalmar(y, x, "PRECTOTCORR")
     assert out.iloc[-1, 0] == 0.0            # no inventa lluvia
+
+
+def test_centro_grilla_fina():
+    from build_dataset import centro
+    # cuadros de 0,25 con bordes en multiplos de 0,25: centros en ...,375 / ...,125
+    assert centro(-17.26, 0.25, 0.125) == -17.375
+    assert centro(-17.24, 0.25, 0.125) == -17.125
+    assert centro(-64.84, 0.25, 0.125) == -64.875
+    assert centro(-64.70, 0.625) == -65.0      # la base sigue igual
+
+
+def test_interpolacion_reproduce_un_campo_lineal():
+    """Bilineal es exacta para un campo lineal en lat/lon; fuera del borde
+    de POWER usa el valor del borde."""
+    from build_dataset import _interpolar_power
+    fechas = pd.date_range("2025-01-01", periods=2)
+    plats, plons = np.array([-18.0, -17.5, -17.0]), np.array([-63.125, -62.5, -61.875])
+    filas = [(la, lo, f, 10 + 2 * la - 3 * lo + k) for k, f in enumerate(fechas)
+             for la in plats for lo in plons]
+    df = pd.DataFrame(filas, columns=["LAT", "LON", "fecha", "T2M_MAX"])
+    celdas = pd.DataFrame({"cell_id": [1, 2, 3], "lat": [-17.375, -17.875, -16.875],
+                           "lon": [-62.875, -62.125, -61.0]})
+    w = _interpolar_power(df, "T2M_MAX", celdas, fechas)
+    esperado = 10 + 2 * celdas["lat"] - 3 * celdas["lon"]
+    np.testing.assert_allclose(w.iloc[0, :2], esperado[:2], atol=1e-9)        # dentro
+    np.testing.assert_allclose(w.iloc[1, :2], esperado[:2] + 1, atol=1e-9)    # otro dia
+    borde = 10 + 2 * -17.0 - 3 * -61.875                                       # celda 3: fuera, acotada
+    assert abs(w.iloc[0, 2] - borde) < 1e-9

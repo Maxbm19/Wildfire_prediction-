@@ -40,6 +40,26 @@ def poligono_scz():
     return shape(feats[0]["geometry"])
 
 
+def centro(x, paso, origen=0.0):
+    """Centro de la celda que contiene a x, en una grilla con centros en
+    origen + k * paso (base: multiplos del paso, como MERRA-2)."""
+    return np.round((np.asarray(x) - origen) / paso) * paso + origen
+
+
+def ejes_grilla(poly):
+    """Centros (lat, lon) de la grilla. En la base son los puntos de POWER;
+    en las finas, una grilla regular que cubre el departamento."""
+    if C.GRID_NATIVA:
+        muestra = leer_power(C.POWER_DIR / f"{C.POWER_PARAMS[0]}_{C.YEARS[0]}.csv")
+        return np.sort(muestra["LAT"].unique()), np.sort(muestra["LON"].unique())
+    lon0, lat0, lon1, lat1 = poly.bounds
+    lats = np.arange(centro(lat0, C.GRID_DLAT, C.GRID_ORIGEN_LAT),
+                     centro(lat1, C.GRID_DLAT, C.GRID_ORIGEN_LAT) + C.GRID_DLAT / 2, C.GRID_DLAT)
+    lons = np.arange(centro(lon0, C.GRID_DLON, C.GRID_ORIGEN_LON),
+                     centro(lon1, C.GRID_DLON, C.GRID_ORIGEN_LON) + C.GRID_DLON / 2, C.GRID_DLON)
+    return lats, lons
+
+
 def armar_celdas(lats, lons, poly):
     """Todas las celdas del rectangulo (sirven para contar focos vecinos)
     y la fraccion de cada una dentro de Santa Cruz."""
@@ -108,8 +128,8 @@ def procesar_focos(f, poly, fijas=None):
     utc = pd.to_datetime(f["acq_date"]) + pd.to_timedelta(minutos, unit="min")
     f["fecha"] = (utc + pd.Timedelta(hours=C.UTC_OFFSET_HORAS)).dt.normalize()
 
-    f["cell_lat"] = np.round(f["latitude"] / C.GRID_DLAT) * C.GRID_DLAT
-    f["cell_lon"] = np.round(f["longitude"] / C.GRID_DLON) * C.GRID_DLON
+    f["cell_lat"] = centro(f["latitude"], C.GRID_DLAT, C.GRID_ORIGEN_LAT)
+    f["cell_lon"] = centro(f["longitude"], C.GRID_DLON, C.GRID_ORIGEN_LON)
     f["en_scz"] = shapely.contains_xy(poly, f["longitude"].to_numpy(), f["latitude"].to_numpy())
     return f
 
@@ -147,13 +167,36 @@ def clima_ancho(param, celdas, fechas):
 
 
 def power_ancho(df, param, celdas, fechas):
-    """Tabla larga de POWER (LAT, LON, fecha, param) -> matriz dia x celda."""
+    """Tabla larga de POWER (LAT, LON, fecha, param) -> matriz dia x celda.
+    En la grilla base cada celda es un punto de POWER; en las finas el
+    valor se interpola de los 4 puntos de POWER que la rodean. La usan
+    build_dataset y predict.py, asi entrenamiento y vivo interpolan igual."""
     df = df.copy()
     df[param] = df[param].replace(-999, np.nan)
+    if not C.GRID_NATIVA:
+        return _interpolar_power(df, param, celdas, fechas)
     key = celdas.set_index(["lat", "lon"])["cell_id"]
     df = df.join(key, on=["LAT", "LON"], how="inner")
     w = df.pivot_table(index="fecha", columns="cell_id", values=param, aggfunc="mean")
     return w.reindex(index=fechas, columns=celdas["cell_id"]).astype("float32")
+
+
+def _interpolar_power(df, param, celdas, fechas):
+    """Interpolacion bilineal de la grilla MERRA-2 (0.5 x 0.625) a los
+    centros de las celdas; fuera del borde de POWER se usa el punto mas
+    cercano (np.interp acota)."""
+    plats, plons = np.sort(df["LAT"].unique()), np.sort(df["LON"].unique())
+    cubo = df.pivot_table(index="fecha", columns=["LAT", "LON"], values=param, aggfunc="mean")
+    cubo = cubo.reindex(index=fechas, columns=pd.MultiIndex.from_product([plats, plons]))
+    a = cubo.to_numpy(dtype="float64").reshape(len(fechas), len(plats), len(plons))
+    fi = np.interp(celdas["lat"].to_numpy(), plats, np.arange(len(plats)))
+    fj = np.interp(celdas["lon"].to_numpy(), plons, np.arange(len(plons)))
+    i0 = np.clip(np.floor(fi).astype(int), 0, len(plats) - 2)
+    j0 = np.clip(np.floor(fj).astype(int), 0, len(plons) - 2)
+    wi, wj = fi - i0, fj - j0
+    v = (a[:, i0, j0] * (1 - wi) * (1 - wj) + a[:, i0 + 1, j0] * wi * (1 - wj)
+         + a[:, i0, j0 + 1] * (1 - wi) * wj + a[:, i0 + 1, j0 + 1] * wi * wj)
+    return pd.DataFrame(v, index=fechas, columns=celdas["cell_id"].to_numpy()).astype("float32")
 
 
 # --- 4. features -------------------------------------------------------
@@ -260,12 +303,12 @@ def main():
     poly = poligono_scz()
     fechas = pd.date_range(f"{C.YEARS[0]}-01-01", f"{C.YEARS[-1]}-12-31", freq="D")
 
-    muestra = leer_power(C.POWER_DIR / f"{C.POWER_PARAMS[0]}_{C.YEARS[0]}.csv")
-    lats, lons = np.sort(muestra["LAT"].unique()), np.sort(muestra["LON"].unique())
+    lats, lons = ejes_grilla(poly)
     celdas = armar_celdas(lats, lons, poly)
     nlat, nlon = len(lats), len(lons)
     scz = celdas.loc[celdas["en_scz"], "cell_id"].to_numpy()
-    print(f"grilla {nlat}x{nlon} = {len(celdas)} celdas; {len(scz)} tocan {C.DEPARTAMENTO}")
+    print(f"grilla {C.RES} ({C.GRID_KM} km): {nlat}x{nlon} = {len(celdas)} celdas; "
+          f"{len(scz)} tocan {C.DEPARTAMENTO}")
 
     f, fijas = cargar_focos(poly)
     focos_en_grilla(f, celdas).to_parquet(C.FIRES_GRID, index=False)

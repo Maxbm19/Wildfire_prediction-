@@ -61,4 +61,5 @@ def test_avisa_si_hay_hueco_entre_sp_y_nrt(monkeypatch, pedidos):
 
 def test_area_cubre_toda_la_grilla():
     w, s, e, n = map(float, V.area_grilla(CELDAS).split(","))
-    assert (w, s, e, n) == (-65.3125, -20.75, -57.1875, -13.25)
+    medio_lat, medio_lon = C.GRID_DLAT / 2, C.GRID_DLON / 2    # base: (-65.3125, -20.75, -57.1875, -13.25)
+    assert (w, s, e, n) == (-65.0 - medio_lon, -20.5 - medio_lat, -57.5 + medio_lon, -13.5 + medio_lat)
