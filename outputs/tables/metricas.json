@@ -1,0 +1,195 @@
+{
+  "horizonte_dias": 1,
+  "fuente_focos": "viirs-snpp",
+  "split": {
+    "train": [
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021
+    ],
+    "valid": [
+      2022,
+      2023
+    ],
+    "test": [
+      2024,
+      2025
+    ]
+  },
+  "mejor_iteracion": 317,
+  "metricas": {
+    "valid 2022-23": {
+      "xgboost": {
+        "pr_auc": 0.8108,
+        "roc_auc": 0.9326,
+        "recall_top10": 0.4132,
+        "recall_top10_max": 0.4619,
+        "tasa_base": 0.2165,
+        "brier": 0.0814
+      },
+      "persistencia 7d": {
+        "pr_auc": 0.6773,
+        "roc_auc": 0.8853,
+        "recall_top10": 0.3577,
+        "recall_top10_max": 0.4619,
+        "tasa_base": 0.2165
+      },
+      "climatologia celda-mes": {
+        "pr_auc": 0.6139,
+        "roc_auc": 0.8652,
+        "recall_top10": 0.3163,
+        "recall_top10_max": 0.4619,
+        "tasa_base": 0.2165,
+        "brier": 0.1207
+      }
+    },
+    "test 2024-25": {
+      "xgboost": {
+        "pr_auc": 0.7841,
+        "roc_auc": 0.9287,
+        "recall_top10": 0.4712,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.0756
+      },
+      "persistencia 7d": {
+        "pr_auc": 0.6487,
+        "roc_auc": 0.8769,
+        "recall_top10": 0.404,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826
+      },
+      "climatologia celda-mes": {
+        "pr_auc": 0.5353,
+        "roc_auc": 0.8441,
+        "recall_top10": 0.3314,
+        "recall_top10_max": 0.5477,
+        "tasa_base": 0.1826,
+        "brier": 0.1131
+      }
+    },
+    "test 2024": {
+      "xgboost": {
+        "pr_auc": 0.8119,
+        "roc_auc": 0.9261,
+        "recall_top10": 0.41,
+        "recall_top10_max": 0.4478,
+        "tasa_base": 0.2234,
+        "brier": 0.0854
+      },
+      "persistencia 7d": {
+        "pr_auc": 0.687,
+        "roc_auc": 0.8739,
+        "recall_top10": 0.354,
+        "recall_top10_max": 0.4478,
+        "tasa_base": 0.2234
+      },
+      "climatologia celda-mes": {
+        "pr_auc": 0.5547,
+        "roc_auc": 0.8291,
+        "recall_top10": 0.2785,
+        "recall_top10_max": 0.4478,
+        "tasa_base": 0.2234,
+        "brier": 0.1371
+      }
+    },
+    "test 2025": {
+      "xgboost": {
+        "pr_auc": 0.7376,
+        "roc_auc": 0.9281,
+        "recall_top10": 0.5385,
+        "recall_top10_max": 0.7064,
+        "tasa_base": 0.1416,
+        "brier": 0.0657
+      },
+      "persistencia 7d": {
+        "pr_auc": 0.5792,
+        "roc_auc": 0.8743,
+        "recall_top10": 0.4665,
+        "recall_top10_max": 0.7064,
+        "tasa_base": 0.1416
+      },
+      "climatologia celda-mes": {
+        "pr_auc": 0.5357,
+        "roc_auc": 0.8752,
+        "recall_top10": 0.4152,
+        "recall_top10_max": 0.7064,
+        "tasa_base": 0.1416,
+        "brier": 0.089
+      }
+    }
+  },
+  "punto_operacion_test (umbral F1 elegido en valid)": {
+    "umbral": 0.3459,
+    "precision": 0.6598,
+    "recall": 0.7455
+  },
+  "importancia_shap_top20": {
+    "focos_30d": 0.5375,
+    "dias_desde_foco": 0.5362,
+    "focos_7d": 0.4143,
+    "focos_hoy": 0.3919,
+    "prectotcorr": 0.3277,
+    "focos_vecinos_hoy": 0.2174,
+    "frac_area": 0.2135,
+    "focos_anio_pasado": 0.1773,
+    "focos_365d": 0.1623,
+    "qv2m": 0.1293,
+    "lat": 0.1166,
+    "lon": 0.1096,
+    "rh2m": 0.1023,
+    "doy_sin": 0.0768,
+    "doy_cos": 0.0754,
+    "vpd_aprox": 0.0748,
+    "ps": 0.0686,
+    "amplitud_termica": 0.0643,
+    "lluvia_7a14d": 0.0543,
+    "focos_vecinos_7d": 0.0538
+  },
+  "features": [
+    "t2m_max",
+    "t2m_min",
+    "rh2m",
+    "prectotcorr",
+    "ws2m",
+    "gwettop",
+    "gwetroot",
+    "qv2m",
+    "ps",
+    "vpd_aprox",
+    "amplitud_termica",
+    "lluvia_7d",
+    "lluvia_7a14d",
+    "lluvia_30d",
+    "lluvia_90d",
+    "dias_sin_lluvia",
+    "t2m_max_media_7d",
+    "rh2m_media_7d",
+    "ws2m_media_7d",
+    "vpd_media_7d",
+    "gwettop_media_7d",
+    "gwettop_cambio_7d",
+    "focos_hoy",
+    "focos_7d",
+    "focos_30d",
+    "focos_365d",
+    "focos_anio_pasado",
+    "dias_desde_foco",
+    "focos_vecinos_hoy",
+    "focos_vecinos_7d",
+    "lat",
+    "lon",
+    "frac_area",
+    "doy_sin",
+    "doy_cos",
+    "mes"
+  ],
+  "fecha_mapa": "2024-09-10"
+}

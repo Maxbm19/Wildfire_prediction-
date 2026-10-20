@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# uv / entorno (uv.lock SÍ se versiona)
+.venv/
+
+# Datos crudos y procesados (no versionar; se regeneran con el pipeline, ver README)
+/data/
+
+# Modelos serializados (se regeneran con `uv run snakemake -c1`)
+/models/
+
+# Snakemake
+.snakemake/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
