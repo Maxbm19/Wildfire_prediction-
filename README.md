@@ -144,6 +144,43 @@ Cruz): riesgo predicho con datos hasta el día anterior vs. focos observados.
 - Celdas grandes: sirve para priorizar zonas a nivel regional, no para ubicar
   un incendio puntual.
 
+### Cuadros más chicos (~27 km, experimento)
+
+```bash
+WF_RES=025 uv run snakemake -c1                 # mismos crudos; productos en carpetas g025/
+WF_RES=025 PORT=8051 uv run python src/app.py   # la interfaz con cuadros de ~27 km
+```
+
+`WF_RES=025` arma la grilla con cuadros de 0,25° × 0,25° (~27 × 27 km): **569
+cuadros** en vez de 132. Los focos se cuentan a esa escala; el clima de POWER se
+**interpola** (bilineal) a cada cuadro, porque POWER no tiene más detalle. Todo
+se guarda aparte (`data/processed/g025/`, `models/g025/`, `outputs/*/g025/`,
+`data/live/g025/`), así que el modelo base, la app y el modo sombra no cambian.
+
+En un cuadro chico el fuego es más raro (7,6 % de las celdas-día, contra 18 %),
+así que sus métricas no se comparan directo con las de la grilla base.
+`src/comparar_resoluciones.py` pone los dos modelos frente a la **misma
+pregunta** en el test 2024–2025:
+
+| pregunta | modelo | PR-AUC |
+|---|---|---|
+| ¿foco mañana en el cuadro de ~27 km? | **modelo fino** | **0,667** |
+| | modelo base repartido en los cuadros | 0,496 |
+| | persistencia 7 días del cuadro | 0,508 |
+| ¿foco mañana en la celda de 55 × 65 km? | modelo base | 0,784 |
+| | modelo fino juntado (1 − ∏(1 − p)) | 0,766 |
+
+Los cuadros chicos **agregan detalle real**: ubican el fuego mucho mejor que el
+modelo base repartido (que ni siquiera le gana a la persistencia a esa escala),
+y juntados vuelven casi al mismo resultado que el modelo base. Con la regla de
+alerta elegida en valid (≥ 31 %), en test acierta el 59 % de las alertas y
+cubre el 63 % de los cuadros-día con fuego. Tabla completa en
+`outputs/tables/g025/`.
+
+Por ahora la grilla fina es **solo para entrenar y simular** (`predict.py
+--historico`): en vivo frena, porque el control de calidad de POWER y el empalme
+con Open-Meteo están validados en la grilla base.
+
 ## Predicción en vivo y modo sombra
 
 `src/predict.py` calcula el riesgo de cada celda con los datos más recientes,
@@ -164,13 +201,16 @@ que FIRMS detectó, para medir el modelo en vivo antes de confiar en él.
 uv run python src/predict.py                     # datos hasta ayer -> riesgo para hoy
 uv run python src/predict.py --fecha 2026-10-19  # datos hasta esa fecha -> riesgo del día siguiente
 uv run python src/evaluar_sombra.py              # métricas del modo sombra (días ya cerrados)
-scripts/diario.sh                                # las dos cosas, con log en data/live/diario.log
+uv run python src/drift.py                       # data drift de los últimos 14 días vs. el entrenamiento
+scripts/diario.sh                                # las tres cosas, con log en data/live/diario.log
 ```
 
 Cada corrida deja en `data/live/predicciones/<día objetivo>` un `.csv` (celdas
 ordenadas por riesgo, con `alerta = prob ≥ umbral`), un `.png` con el mapa y un
 `.json` con qué datos se usaron, y suma la predicción al registro
-`data/live/sombra/predicciones.parquet`. Por defecto usa los datos **hasta
+`data/live/sombra/predicciones.parquet` y el vector completo de features (el
+que vio el modelo, marcando las celdas-día con clima empalmado de Open-Meteo) a
+`data/live/sombra/features.parquet`. Por defecto usa los datos **hasta
 ayer**: así todo lo que entra es observado (día completo), como en el
 entrenamiento.
 
@@ -219,6 +259,43 @@ POWER no paso el control de calidad (no se predice con datos dudosos):
 Si se confirma un factor, se puede corregir a mano con
 `--factor-lluvia-power 24` (queda registrado en el `.json` de la predicción).
 
+### Data drift
+
+`src/drift.py` compara los últimos 14 días del modo sombra (`--dias` para
+cambiarlo) con lo que vio el modelo al entrenar, **en las mismas fechas** de
+cada año de train (2012–2021, ± 7 días): el clima y el fuego de Santa Cruz son
+tan estacionales que comparar octubre con el año entero daría drift siempre.
+Mide tres cosas:
+
+- **Features**: PSI (bins en los deciles de train) y KS (solo el estadístico D:
+  con miles de celdas-día autocorrelacionadas, cualquier diferencia sale
+  "significativa") para las 32 features que dependen de los datos (ubicación y
+  calendario quedan afuera). PSI < 0,1 estable, 0,1–0,25 moderado, > 0,25 alerta.
+- **Predicción**: la distribución de `prob` contra la del modelo en valid y test
+  en la misma ventana (sin los años que se están monitoreando).
+- **Desempeño**: PR-AUC y Brier por semana, contra la persistencia, con las
+  etiquetas que `evaluar_sombra.py` deja en `observado.parquet`.
+
+Queda en `data/live/sombra/drift.{md,json,png}`, y `diario.sh` lo corre después
+de evaluar. El reporte dice también qué parte de la ventana usó clima empalmado
+de Open-Meteo (`dia_t_empalmado` y `dias_empalmados` en `features.parquet`). En
+vivo va a ser casi todo, porque POWER llega con ≈3 días de atraso, así que el
+drift del clima incluye el costo del empalme.
+
+**Cómo leerlo**: en 14 días de un solo año, la variación normal entre años ya
+pasa 0,25 en casi todo el clima. Por eso, para cada feature, el reporte trae el
+**mayor PSI de un año de train contra los otros nueve** ("máx. train"); lo que
+importa es superarlo. En la simulación histórica (datos del 17 al 30 de sep de
+2025) hay 14 features en "alerta", pero solo dos superan a todos los años de
+train: `lluvia_90d` (40 mm vs. 79 de la referencia) y `focos_anio_pasado` (×7:
+la ventana del año anterior es septiembre de 2024, el récord). Aun así el modelo
+le ganó a la persistencia todas las semanas (PR-AUC 0,60–0,87 vs. 0,43–0,81), y
+la distribución de `prob` es estable contra valid (PSI 0,06).
+
+```bash
+uv run python src/drift.py --historico   # sobre la simulación de predict --historico
+```
+
 ### Verificación
 
 - `tests/test_consistencia.py`: para fechas del dataset, `predict.py
@@ -226,6 +303,10 @@ Si se confirma un factor, se puede corregir a mano con
   del entrenamiento, incluida una fecha cuya ventana cruza dos archivos anuales.
 - `tests/test_fuentes_vivo.py`: tramos de la API de FIRMS y corte SP/NRT.
 - `tests/test_features.py`: vecinas, días-desde, target, fuentes fijas, empalme.
+- `tests/test_drift.py`: PSI (≈ 0 con la misma distribución, > 0,25 corrida un
+  desvío, features con muchos ceros), KS y ventanas que cruzan el fin de año.
+  Y en `test_consistencia.py`, el camino en vivo con 3 días empalmados: quedan
+  marcados y las features no cambian si Open-Meteo coincide con POWER.
 - **Simulación del modo sombra** con datos históricos (agosto–septiembre 2025,
   61 días: `predict.py --fecha 2025-08-01 --hasta 2025-09-30 --historico` +
   `evaluar_sombra.py --historico`): PR-AUC 0,807 vs. 0,632 de la persistencia;
@@ -235,7 +316,7 @@ Si se confirma un factor, se puede corregir a mano con
   del empalme lo mide recién el modo sombra real.
 
 ```bash
-uv run pytest                 # 15 tests
+uv run pytest                 # 22 tests
 ```
 
 ### Correrlo todos los días
@@ -248,6 +329,38 @@ despertar si la Mac estaba dormida a esa hora): un plist en
 final de la temporada de fuego en Santa Cruz (lluvias desde mediados de mes),
 así que las próximas semanas van a tener pocos focos; la prueba exigente del
 modo sombra es la temporada 2027 (julio–octubre).
+
+## Interfaz gráfica
+
+```bash
+uv run python src/app.py      # abrir http://127.0.0.1:8050
+```
+
+Una app local (Dash) para mirar las predicciones sin abrir CSVs:
+
+- **Tamaño de zona**: 55 × 65 km (132 zonas) o 27 × 27 km (569 zonas), cada
+  una con su propio modelo (la segunda aparece si se corrió `WF_RES=025`).
+- **Mapa del día**: las zonas pintadas según el riesgo (borde oscuro = en
+  alerta) y, en la simulación, los focos que el satélite detectó ese día. Las
+  flechas cambian de día y un clic en una zona la selecciona.
+- **Por qué**: para la zona elegida, los factores que más empujan su riesgo
+  hacia arriba o hacia abajo (contribuciones SHAP del modelo, agrupadas y en
+  lenguaje común: "días seguidos sin lluvia", "focos en zonas vecinas"…).
+- **Zonas con más riesgo** del día.
+- **Cómo le viene yendo**: zonas en alerta vs. zonas con fuego, día a día, y
+  cuántas alertas acertaron (un clic en un día lo abre en el mapa); y, si ya
+  corrió `src/drift.py`, cuántas variables cambiaron respecto del
+  entrenamiento y el acierto semanal contra la persistencia.
+
+Dos modos: **Simulación histórica** (un día que todavía no se simuló se calcula
+con *Calcular este día*) y **En vivo** (por ahora solo con zonas de 55 × 65 km).
+En vivo, la app muestra el **estado de los datos** (hasta dónde llega FIRMS con
+la `MAP_KEY`, hasta dónde llega POWER y si pasa el control de calidad, y con
+qué datos se hizo la última predicción). *Predecir hoy* corre `predict.py` y
+muestra en pantalla el motivo si algo lo frena; mientras POWER publique la
+lluvia escalada aparece además *Predecir corrigiendo la lluvia (÷ 24)*. El mapa
+es propio, sin teselas de terceros: funciona sin claves ni servicios externos
+(solo la tipografía viene de Google Fonts).
 
 ## Próximos pasos
 
