@@ -1,7 +1,9 @@
 [project]
 name = "wildfire-prediction"
 version = "0.1.0"
-description = "Prediccion de incendios (focos de calor NASA FIRMS) en Santa Cruz, Bolivia, con clima NASA POWER y XGBoost"
+description = "Next-day fire prediction for Santa Cruz, Bolivia, with NASA satellite and weather data and XGBoost"
+readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.2",
