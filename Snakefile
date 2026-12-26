@@ -10,6 +10,8 @@
 #                                     # compara contra la base y la de 27 km (correrlas antes)
 #     uv run snakemake -c1 season_2026  # entrena con 2023-2025 y mide en 2026; aparte
 #                                     # porque necesita una clave gratis de FIRMS en .env
+#     WF_RES=010 uv run snakemake -c1 week_ahead  # lo mismo a ~11 km y a 1, 7 y 14 dias
+#                                     # (correr antes season_2026)
 #
 # -c1 a proposito: las descargas van en serie para no saturar los APIs
 # de la NASA (la doc de POWER advierte bloqueos por exceso de requests).
@@ -180,3 +182,41 @@ if C.GRID_NATIVA:
             f"{FIG}/fire_drivers.png",
         shell:
             f"{PY} src/fire_types.py"
+
+# 9. Opcional, solo la grilla de 11 km: mañana, proximos 7 dias y dias 8 a 14, en 2026.
+#    Usa los focos y el clima de la grilla base (correr antes season_2026).
+if C.RES == "010":
+    BASE = rel(C.rutas("base")["DATA_PROC"])
+
+    rule week_ahead:
+        input:
+            f"{FIG}/week_ahead_map.png",
+            f"{TAB}/week_ahead.md",
+
+    rule fine_data:
+        input:
+            f"{BASE}/focos_grilla.parquet", f"{BASE}/focos_2026.parquet", POWER, LIMITE, USO_SUELO,
+            "src/fine_data.py", "src/fuel.py",
+        output:
+            directory(f"{PROC}/week_ahead"),
+        shell:
+            f"{PY} src/fine_data.py"
+
+    rule week_ahead_model:
+        input:
+            f"{PROC}/week_ahead", f"{BASE}/dataset.parquet", f"{BASE}/dataset_2026.parquet", "src/week_ahead.py",
+        output:
+            f"{TAB}/week_ahead.md",
+            f"{TAB}/week_ahead.json",
+            f"{PROC}/predictions_2026.parquet",
+        shell:
+            f"{PY} src/week_ahead.py"
+
+    rule week_ahead_figures:
+        input:
+            f"{TAB}/week_ahead.json", f"{PROC}/predictions_2026.parquet", "src/week_ahead_figures.py",
+        output:
+            f"{FIG}/week_ahead_map.png",
+            f"{FIG}/week_ahead_scores.png",
+        shell:
+            f"{PY} src/week_ahead_figures.py"

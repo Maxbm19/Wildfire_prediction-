@@ -1,0 +1,987 @@
+{
+  "test": {
+    "from": "2026-01-01",
+    "to": "2026-10-18",
+    "rows": 754548,
+    "days": 227,
+    "situations": {
+      "new": 566065,
+      "nearby": 99707,
+      "unknown": 59952,
+      "continuing": 28824
+    }
+  },
+  "leads": {
+    "y_day1": {
+      "trees": [
+        125,
+        109
+      ],
+      "threshold": 0.24850395321846008,
+      "scores": {
+        "model: + fuel, land use, roads, people": {
+          "all": {
+            "rows": 754548,
+            "fires": 6868,
+            "pr_auc": 0.3038,
+            "roc_auc": 0.9442,
+            "recall_top10": 0.818,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0091,
+            "brier": 0.0074,
+            "alerts": {
+              "threshold": 0.2485,
+              "alerts": 4491,
+              "precision": 0.4333,
+              "recall": 0.2833
+            }
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 3761,
+            "pr_auc": 0.4714,
+            "roc_auc": 0.822,
+            "recall_top10": 0.4004,
+            "recall_top10_max": 0.7666,
+            "tasa_base": 0.1305,
+            "brier": 0.0895,
+            "alerts": {
+              "threshold": 0.2485,
+              "alerts": 4484,
+              "precision": 0.4335,
+              "recall": 0.5169
+            }
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 1505,
+            "pr_auc": 0.079,
+            "roc_auc": 0.8304,
+            "recall_top10": 0.4545,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0151,
+            "brier": 0.0143,
+            "alerts": {
+              "threshold": 0.2485,
+              "alerts": 7,
+              "precision": 0.2857,
+              "recall": 0.0013
+            }
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 1061,
+            "pr_auc": 0.0242,
+            "roc_auc": 0.8954,
+            "recall_top10": 0.6946,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0019,
+            "brier": 0.0018,
+            "alerts": {
+              "threshold": 0.2485,
+              "alerts": 0,
+              "precision": null,
+              "recall": 0.0
+            }
+          }
+        },
+        "model: weather and past fires": {
+          "all": {
+            "rows": 754548,
+            "fires": 6868,
+            "pr_auc": 0.3016,
+            "roc_auc": 0.9429,
+            "recall_top10": 0.8174,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0091,
+            "brier": 0.0074,
+            "alerts": {
+              "threshold": 0.2297,
+              "alerts": 4822,
+              "precision": 0.4177,
+              "recall": 0.2932
+            }
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 3761,
+            "pr_auc": 0.4692,
+            "roc_auc": 0.8215,
+            "recall_top10": 0.397,
+            "recall_top10_max": 0.7666,
+            "tasa_base": 0.1305,
+            "brier": 0.0895,
+            "alerts": {
+              "threshold": 0.2297,
+              "alerts": 4812,
+              "precision": 0.4177,
+              "recall": 0.5344
+            }
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 1505,
+            "pr_auc": 0.0726,
+            "roc_auc": 0.8284,
+            "recall_top10": 0.4518,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0151,
+            "brier": 0.0144,
+            "alerts": {
+              "threshold": 0.2297,
+              "alerts": 9,
+              "precision": 0.3333,
+              "recall": 0.002
+            }
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 1061,
+            "pr_auc": 0.0226,
+            "roc_auc": 0.8882,
+            "recall_top10": 0.6824,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0019,
+            "brier": 0.0018,
+            "alerts": {
+              "threshold": 0.2297,
+              "alerts": 0,
+              "precision": null,
+              "recall": 0.0
+            }
+          }
+        },
+        "model of the 55 x 65 km grid": {
+          "all": {
+            "rows": 754548,
+            "fires": 6868,
+            "pr_auc": 0.0868,
+            "roc_auc": 0.8961,
+            "recall_top10": 0.6583,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0091
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 3761,
+            "pr_auc": 0.3042,
+            "roc_auc": 0.7457,
+            "recall_top10": 0.2813,
+            "recall_top10_max": 0.7666,
+            "tasa_base": 0.1305
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 1505,
+            "pr_auc": 0.0378,
+            "roc_auc": 0.7468,
+            "recall_top10": 0.3017,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0151
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 1061,
+            "pr_auc": 0.0081,
+            "roc_auc": 0.8153,
+            "recall_top10": 0.4439,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0019
+          }
+        },
+        "rule: hotspots in the cell in the last 7 days": {
+          "all": {
+            "rows": 754548,
+            "fires": 6868,
+            "pr_auc": 0.1642,
+            "roc_auc": 0.7608,
+            "recall_top10": 0.5529,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0091
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 3761,
+            "pr_auc": 0.2923,
+            "roc_auc": 0.704,
+            "recall_top10": 0.2723,
+            "recall_top10_max": 0.7666,
+            "tasa_base": 0.1305
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 1505,
+            "pr_auc": 0.0151,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0419,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0151
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 1061,
+            "pr_auc": 0.0019,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0443,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0019
+          }
+        },
+        "rule: hotspots in the cell and around it": {
+          "all": {
+            "rows": 754548,
+            "fires": 6868,
+            "pr_auc": 0.1031,
+            "roc_auc": 0.8506,
+            "recall_top10": 0.6711,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0091
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 3761,
+            "pr_auc": 0.2683,
+            "roc_auc": 0.6987,
+            "recall_top10": 0.2353,
+            "recall_top10_max": 0.7666,
+            "tasa_base": 0.1305
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 1505,
+            "pr_auc": 0.0231,
+            "roc_auc": 0.637,
+            "recall_top10": 0.1834,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0151
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 1061,
+            "pr_auc": 0.0019,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0443,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0019
+          }
+        },
+        "rule: usual rate for the cell and month": {
+          "all": {
+            "rows": 754548,
+            "fires": 6868,
+            "pr_auc": 0.0777,
+            "roc_auc": 0.8368,
+            "recall_top10": 0.577,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0091
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 3761,
+            "pr_auc": 0.196,
+            "roc_auc": 0.622,
+            "recall_top10": 0.1829,
+            "recall_top10_max": 0.7666,
+            "tasa_base": 0.1305
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 1505,
+            "pr_auc": 0.0425,
+            "roc_auc": 0.7291,
+            "recall_top10": 0.3183,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0151
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 1061,
+            "pr_auc": 0.0089,
+            "roc_auc": 0.7323,
+            "recall_top10": 0.4053,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0019
+          }
+        }
+      },
+      "extra_minus_base_95ci": {
+        "all": [
+          -0.0017,
+          0.006
+        ],
+        "continuing": [
+          -0.0029,
+          0.008
+        ],
+        "nearby": [
+          0.0006,
+          0.0122
+        ],
+        "new": [
+          0.0,
+          0.0046
+        ]
+      }
+    },
+    "y_week1": {
+      "trees": [
+        59,
+        72
+      ],
+      "threshold": 0.2875331938266754,
+      "scores": {
+        "model: + fuel, land use, roads, people": {
+          "all": {
+            "rows": 754548,
+            "fires": 30697,
+            "pr_auc": 0.4357,
+            "roc_auc": 0.922,
+            "recall_top10": 0.6983,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0407,
+            "brier": 0.0293,
+            "alerts": {
+              "threshold": 0.2875,
+              "alerts": 33890,
+              "precision": 0.4251,
+              "recall": 0.4693
+            }
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 11020,
+            "pr_auc": 0.6747,
+            "roc_auc": 0.766,
+            "recall_top10": 0.2126,
+            "recall_top10_max": 0.2616,
+            "tasa_base": 0.3823,
+            "brier": 0.1904,
+            "alerts": {
+              "threshold": 0.2875,
+              "alerts": 19694,
+              "precision": 0.492,
+              "recall": 0.8793
+            }
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 9411,
+            "pr_auc": 0.3155,
+            "roc_auc": 0.8094,
+            "recall_top10": 0.36,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0944,
+            "brier": 0.0751,
+            "alerts": {
+              "threshold": 0.2875,
+              "alerts": 10659,
+              "precision": 0.3313,
+              "recall": 0.3752
+            }
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 7696,
+            "pr_auc": 0.1419,
+            "roc_auc": 0.887,
+            "recall_top10": 0.6414,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0136,
+            "brier": 0.0124,
+            "alerts": {
+              "threshold": 0.2875,
+              "alerts": 1846,
+              "precision": 0.3202,
+              "recall": 0.0768
+            }
+          }
+        },
+        "model: weather and past fires": {
+          "all": {
+            "rows": 754548,
+            "fires": 30697,
+            "pr_auc": 0.4342,
+            "roc_auc": 0.9197,
+            "recall_top10": 0.6973,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0407,
+            "brier": 0.0293,
+            "alerts": {
+              "threshold": 0.2944,
+              "alerts": 32871,
+              "precision": 0.4296,
+              "recall": 0.46
+            }
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 11020,
+            "pr_auc": 0.675,
+            "roc_auc": 0.764,
+            "recall_top10": 0.2138,
+            "recall_top10_max": 0.2616,
+            "tasa_base": 0.3823,
+            "brier": 0.1905,
+            "alerts": {
+              "threshold": 0.2944,
+              "alerts": 19763,
+              "precision": 0.4904,
+              "recall": 0.8794
+            }
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 9411,
+            "pr_auc": 0.3082,
+            "roc_auc": 0.8077,
+            "recall_top10": 0.355,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0944,
+            "brier": 0.0751,
+            "alerts": {
+              "threshold": 0.2944,
+              "alerts": 9912,
+              "precision": 0.3357,
+              "recall": 0.3535
+            }
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 7696,
+            "pr_auc": 0.1415,
+            "roc_auc": 0.8799,
+            "recall_top10": 0.6428,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0136,
+            "brier": 0.0124,
+            "alerts": {
+              "threshold": 0.2944,
+              "alerts": 1463,
+              "precision": 0.3377,
+              "recall": 0.0642
+            }
+          }
+        },
+        "model of the 55 x 65 km grid": {
+          "all": {
+            "rows": 754548,
+            "fires": 30697,
+            "pr_auc": 0.2152,
+            "roc_auc": 0.865,
+            "recall_top10": 0.524,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0407
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 11020,
+            "pr_auc": 0.556,
+            "roc_auc": 0.6954,
+            "recall_top10": 0.1657,
+            "recall_top10_max": 0.2616,
+            "tasa_base": 0.3823
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 9411,
+            "pr_auc": 0.1718,
+            "roc_auc": 0.7036,
+            "recall_top10": 0.2044,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0944
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 7696,
+            "pr_auc": 0.0499,
+            "roc_auc": 0.8025,
+            "recall_top10": 0.427,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0136
+          }
+        },
+        "rule: hotspots in the cell in the last 7 days": {
+          "all": {
+            "rows": 754548,
+            "fires": 30697,
+            "pr_auc": 0.2253,
+            "roc_auc": 0.6686,
+            "recall_top10": 0.3666,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0407
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 11020,
+            "pr_auc": 0.555,
+            "roc_auc": 0.6629,
+            "recall_top10": 0.1804,
+            "recall_top10_max": 0.2616,
+            "tasa_base": 0.3823
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 9411,
+            "pr_auc": 0.0944,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0392,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0944
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 7696,
+            "pr_auc": 0.0136,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0409,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0136
+          }
+        },
+        "rule: hotspots in the cell and around it": {
+          "all": {
+            "rows": 754548,
+            "fires": 30697,
+            "pr_auc": 0.219,
+            "roc_auc": 0.7957,
+            "recall_top10": 0.5359,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0407
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 11020,
+            "pr_auc": 0.5731,
+            "roc_auc": 0.6992,
+            "recall_top10": 0.1745,
+            "recall_top10_max": 0.2616,
+            "tasa_base": 0.3823
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 9411,
+            "pr_auc": 0.1326,
+            "roc_auc": 0.6246,
+            "recall_top10": 0.1692,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0944
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 7696,
+            "pr_auc": 0.0136,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0409,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0136
+          }
+        },
+        "rule: usual rate for the cell and month": {
+          "all": {
+            "rows": 754548,
+            "fires": 30697,
+            "pr_auc": 0.2911,
+            "roc_auc": 0.8457,
+            "recall_top10": 0.5752,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0407
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 11020,
+            "pr_auc": 0.5448,
+            "roc_auc": 0.667,
+            "recall_top10": 0.1696,
+            "recall_top10_max": 0.2616,
+            "tasa_base": 0.3823
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 9411,
+            "pr_auc": 0.2809,
+            "roc_auc": 0.7571,
+            "recall_top10": 0.3514,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0944
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 7696,
+            "pr_auc": 0.0905,
+            "roc_auc": 0.769,
+            "recall_top10": 0.4684,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0136
+          }
+        }
+      },
+      "extra_minus_base_95ci": {
+        "all": [
+          -0.0022,
+          0.005
+        ],
+        "continuing": [
+          -0.0084,
+          0.0058
+        ],
+        "nearby": [
+          0.0015,
+          0.0137
+        ],
+        "new": [
+          -0.0021,
+          0.0034
+        ]
+      }
+    },
+    "y_week2": {
+      "trees": [
+        48,
+        61
+      ],
+      "threshold": 0.24132812023162842,
+      "scores": {
+        "model: + fuel, land use, roads, people": {
+          "all": {
+            "rows": 754548,
+            "fires": 32722,
+            "pr_auc": 0.3792,
+            "roc_auc": 0.9148,
+            "recall_top10": 0.6687,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0434,
+            "brier": 0.0326,
+            "alerts": {
+              "threshold": 0.2413,
+              "alerts": 41960,
+              "precision": 0.382,
+              "recall": 0.4899
+            }
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 9970,
+            "pr_auc": 0.5625,
+            "roc_auc": 0.7306,
+            "recall_top10": 0.1901,
+            "recall_top10_max": 0.2892,
+            "tasa_base": 0.3459,
+            "brier": 0.1982,
+            "alerts": {
+              "threshold": 0.2413,
+              "alerts": 20263,
+              "precision": 0.4383,
+              "recall": 0.8909
+            }
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 10927,
+            "pr_auc": 0.3233,
+            "roc_auc": 0.8049,
+            "recall_top10": 0.3384,
+            "recall_top10_max": 0.9125,
+            "tasa_base": 0.1096,
+            "brier": 0.0852,
+            "alerts": {
+              "threshold": 0.2413,
+              "alerts": 15338,
+              "precision": 0.3338,
+              "recall": 0.4686
+            }
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 9251,
+            "pr_auc": 0.1801,
+            "roc_auc": 0.8897,
+            "recall_top10": 0.6557,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0163,
+            "brier": 0.0145,
+            "alerts": {
+              "threshold": 0.2413,
+              "alerts": 3099,
+              "precision": 0.3395,
+              "recall": 0.1137
+            }
+          }
+        },
+        "model: weather and past fires": {
+          "all": {
+            "rows": 754548,
+            "fires": 32722,
+            "pr_auc": 0.3815,
+            "roc_auc": 0.912,
+            "recall_top10": 0.6655,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0434,
+            "brier": 0.0325,
+            "alerts": {
+              "threshold": 0.2697,
+              "alerts": 36712,
+              "precision": 0.4004,
+              "recall": 0.4492
+            }
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 9970,
+            "pr_auc": 0.5758,
+            "roc_auc": 0.7329,
+            "recall_top10": 0.1983,
+            "recall_top10_max": 0.2892,
+            "tasa_base": 0.3459,
+            "brier": 0.1954,
+            "alerts": {
+              "threshold": 0.2697,
+              "alerts": 19404,
+              "precision": 0.4463,
+              "recall": 0.8686
+            }
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 10927,
+            "pr_auc": 0.3202,
+            "roc_auc": 0.8021,
+            "recall_top10": 0.3367,
+            "recall_top10_max": 0.9125,
+            "tasa_base": 0.1096,
+            "brier": 0.0851,
+            "alerts": {
+              "threshold": 0.2697,
+              "alerts": 12491,
+              "precision": 0.351,
+              "recall": 0.4012
+            }
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 9251,
+            "pr_auc": 0.1756,
+            "roc_auc": 0.8818,
+            "recall_top10": 0.6431,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0163,
+            "brier": 0.0146,
+            "alerts": {
+              "threshold": 0.2697,
+              "alerts": 2207,
+              "precision": 0.3706,
+              "recall": 0.0884
+            }
+          }
+        },
+        "model of the 55 x 65 km grid": {
+          "all": {
+            "rows": 754548,
+            "fires": 32722,
+            "pr_auc": 0.2175,
+            "roc_auc": 0.8608,
+            "recall_top10": 0.5054,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0434
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 9970,
+            "pr_auc": 0.4784,
+            "roc_auc": 0.6725,
+            "recall_top10": 0.1578,
+            "recall_top10_max": 0.2892,
+            "tasa_base": 0.3459
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 10927,
+            "pr_auc": 0.199,
+            "roc_auc": 0.7074,
+            "recall_top10": 0.201,
+            "recall_top10_max": 0.9125,
+            "tasa_base": 0.1096
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 9251,
+            "pr_auc": 0.0629,
+            "roc_auc": 0.8095,
+            "recall_top10": 0.4571,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0163
+          }
+        },
+        "rule: hotspots in the cell in the last 7 days": {
+          "all": {
+            "rows": 754548,
+            "fires": 32722,
+            "pr_auc": 0.1802,
+            "roc_auc": 0.6404,
+            "recall_top10": 0.3125,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0434
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 9970,
+            "pr_auc": 0.4926,
+            "roc_auc": 0.6453,
+            "recall_top10": 0.176,
+            "recall_top10_max": 0.2892,
+            "tasa_base": 0.3459
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 10927,
+            "pr_auc": 0.1096,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0338,
+            "recall_top10_max": 0.9125,
+            "tasa_base": 0.1096
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 9251,
+            "pr_auc": 0.0163,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0384,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0163
+          }
+        },
+        "rule: hotspots in the cell and around it": {
+          "all": {
+            "rows": 754548,
+            "fires": 32722,
+            "pr_auc": 0.2008,
+            "roc_auc": 0.7774,
+            "recall_top10": 0.4997,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0434
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 9970,
+            "pr_auc": 0.5105,
+            "roc_auc": 0.6797,
+            "recall_top10": 0.1811,
+            "recall_top10_max": 0.2892,
+            "tasa_base": 0.3459
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 10927,
+            "pr_auc": 0.1504,
+            "roc_auc": 0.6183,
+            "recall_top10": 0.1613,
+            "recall_top10_max": 0.9125,
+            "tasa_base": 0.1096
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 9251,
+            "pr_auc": 0.0163,
+            "roc_auc": 0.5,
+            "recall_top10": 0.0384,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0163
+          }
+        },
+        "rule: usual rate for the cell and month": {
+          "all": {
+            "rows": 754548,
+            "fires": 32722,
+            "pr_auc": 0.3107,
+            "roc_auc": 0.8488,
+            "recall_top10": 0.5772,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0434
+          },
+          "continuing": {
+            "rows": 28824,
+            "fires": 9970,
+            "pr_auc": 0.5314,
+            "roc_auc": 0.6931,
+            "recall_top10": 0.1822,
+            "recall_top10_max": 0.2892,
+            "tasa_base": 0.3459
+          },
+          "nearby": {
+            "rows": 99707,
+            "fires": 10927,
+            "pr_auc": 0.331,
+            "roc_auc": 0.7682,
+            "recall_top10": 0.3534,
+            "recall_top10_max": 0.9125,
+            "tasa_base": 0.1096
+          },
+          "new": {
+            "rows": 566065,
+            "fires": 9251,
+            "pr_auc": 0.1176,
+            "roc_auc": 0.778,
+            "recall_top10": 0.5079,
+            "recall_top10_max": 1.0,
+            "tasa_base": 0.0163
+          }
+        }
+      },
+      "extra_minus_base_95ci": {
+        "all": [
+          -0.0075,
+          0.0062
+        ],
+        "continuing": [
+          -0.0288,
+          0.0107
+        ],
+        "nearby": [
+          -0.0006,
+          0.0068
+        ],
+        "new": [
+          0.0021,
+          0.0071
+        ]
+      }
+    }
+  },
+  "groups_week1_95ci": {
+    "dryness and vegetation": {
+      "all": [
+        -0.0015,
+        0.0024
+      ],
+      "continuing": [
+        -0.0025,
+        0.0038
+      ],
+      "nearby": [
+        0.0001,
+        0.0063
+      ],
+      "new": [
+        -0.0025,
+        0.0
+      ]
+    },
+    "land use, roads, people": {
+      "all": [
+        -0.0004,
+        0.0044
+      ],
+      "continuing": [
+        -0.0035,
+        0.0069
+      ],
+      "nearby": [
+        0.0002,
+        0.0078
+      ],
+      "new": [
+        -0.0007,
+        0.0035
+      ]
+    }
+  }
+}
