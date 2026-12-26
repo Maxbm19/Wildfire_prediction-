@@ -46,6 +46,7 @@ rule all:
         f"{FIG}/importancia_shap.png",
         f"{FIG}/mapa_riesgo.png",
         [] if C.GRID_NATIVA else f"{TAB}/comparacion_resoluciones.md",
+        f"{TAB}/new_fires.md" if C.GRID_NATIVA else [],
 
 # 1. Limite departamental (poligono de Santa Cruz)
 rule limite:
@@ -114,3 +115,14 @@ rule comparar:
         f"{TAB}/comparacion_resoluciones.json",
     shell:
         f"{PY} src/comparar_resoluciones.py"
+
+# 7. Solo la grilla base: cuanto acierta el modelo en fuego NUEVO (celdas sin focos en 7 dias)
+rule new_fires:
+    input:
+        f"{PROC}/dataset.parquet", MODEL, f"{TAB}/metricas.json", "src/new_fires.py",
+    output:
+        f"{TAB}/new_fires.md",
+        f"{TAB}/new_fires.json",
+        f"{FIG}/new_fires.png",
+    shell:
+        f"{PY} src/new_fires.py"
