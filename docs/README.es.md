@@ -1,7 +1,11 @@
-# Wildfire_prediction (documentación completa en español)
+# Next-day fire prediction in Santa Cruz, Bolivia (documentación completa en español)
 
 > La portada del repo está en inglés: [README.md](../README.md). Ahí está también el
-> análisis de **fuego nuevo** (celdas sin focos en los últimos 7 días), posterior a este texto.
+> análisis de **fuego nuevo y fuego que continúa**, el modelo entrenado con 2023–2025 y
+> medido en 2026, y la prueba con combustible, caminos y población, posteriores a este texto.
+>
+> Suomi NPP dejó de transmitir el 2 de noviembre de 2026: la predicción en vivo se detiene
+> con un aviso hasta que el proyecto use otro satélite.
 
 Predicción de **incendios en Santa Cruz, Bolivia**: para cada celda de ~55 × 65 km
 del departamento, la probabilidad de que mañana aparezca al menos un **foco de

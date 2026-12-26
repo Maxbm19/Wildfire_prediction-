@@ -33,6 +33,7 @@ from build_dataset import FIRMS_COLS, focos_en_grilla, leer_power, procesar_foco
 from descargas import descargar
 from download_power import bajar as bajar_power
 
+FIRMS_ATRASO_MAX = 2   # dias que la API puede venir atrasada antes de negarse a predecir
 ARCHIVO_HASTA = date.fromisoformat(C.FIRMS_ARCHIVO_HASTA)
 
 
@@ -120,7 +121,12 @@ def focos_api(key, desde: date, hasta: date, celdas, refrescar_dias: int = 10) -
     if C.FIRMS_API_NRT not in disp:
         raise RuntimeError(f"FIRMS no informa disponibilidad de {C.FIRMS_API_NRT}: {disp}")
     sp_max = disp.get(C.FIRMS_API_SP, (None, None))[1]
-    nrt_min = disp[C.FIRMS_API_NRT][0]
+    nrt_min, nrt_max = disp[C.FIRMS_API_NRT]
+    # sin datos no es lo mismo que sin fuego: S-NPP dejo de transmitir el
+    # 2-nov-2026 y la API seguia respondiendo "0 focos" sin ningun error
+    if (hasta - nrt_max).days > FIRMS_ATRASO_MAX:
+        raise RuntimeError(f"{C.FIRMS_API_NRT} no tiene datos desde {nrt_max} (se pidio hasta {hasta}): "
+                           "el satelite puede estar fuera de servicio")
     area, frames, d = area_grilla(celdas), [], desde
     while d <= hasta:
         fin = min(d + timedelta(days=C.FIRMS_API_DIAS - 1), hasta)

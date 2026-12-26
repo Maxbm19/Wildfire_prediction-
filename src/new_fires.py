@@ -7,6 +7,8 @@ noticing that places already burning keep burning?
 The test set (2024-2025) is split by what the cell looked like on day t:
   - ongoing: at least one hotspot in the cell in the last 7 days
   - new:     no hotspot in the cell in the last 7 days
+Days when the satellite was blind are removed, and a cell that was quiet only
+because some of the 7 days were not observed is in neither part (satellite.py).
 and the saved model (train.py) is scored on each part.
 
 Then one experiment: a "specialist" with the same parameters, features and
@@ -36,15 +38,10 @@ import xgboost as xgb
 from sklearn.metrics import average_precision_score
 
 import config as C
+import satellite as S
 from train import NO_FEATURES, PARAMS, metricas, umbral_f1
 
-QUIET_DAYS_COL = "focos_7d"
 N_BOOT = 300
-
-
-def is_new(df):
-    """Rows whose cell had no hotspot in the last 7 days (day t included)."""
-    return df[QUIET_DAYS_COL] == 0
 
 
 def at_threshold(y, p, thr):
@@ -115,6 +112,9 @@ def markdown(out):
 
 def main():
     df = pd.read_parquet(C.DATASET)
+    lost = S.outages(S.daily_counts())
+    df = df[S.target_seen(df, lost)].reset_index(drop=True)
+    kind = S.situation(df, lost)
     year = df["fecha"].dt.year
     main_model = xgb.Booster()
     main_model.load_model(C.MODEL_PATH)
@@ -123,13 +123,14 @@ def main():
 
     test = df[year.isin(C.TEST_YEARS)]
     p_test = main_model.predict(xgb.DMatrix(test[main_model.feature_names]))
-    new = is_new(test).to_numpy()
-    situations = {"all": np.ones(len(test), bool), "ongoing": ~new, "new": new}
+    kind_test = kind[year.isin(C.TEST_YEARS)]
+    new = kind_test == "new"
+    situations = {"all": np.ones(len(test), bool), "ongoing": kind_test == "continuing", "new": new}
     parts = {k: {"rows": int(m.sum()), **metricas(test["y"][m], p_test[m]),
                  "alerts": at_threshold(test["y"][m], p_test[m], main_thr)} for k, m in situations.items()}
 
     # --- specialist: same recipe, only rows with a quiet cell ---
-    tr, va = (df[year.isin(ys) & is_new(df)] for ys in (C.TRAIN_YEARS, C.VALID_YEARS))
+    tr, va = (df[year.isin(ys) & (kind == "new")] for ys in (C.TRAIN_YEARS, C.VALID_YEARS))
     te, p_main = test[new], p_test[new]
     del df
     print(f"new-fire rows: train {len(tr):,} | valid {len(va):,} | test {len(te):,}")
@@ -156,7 +157,7 @@ def main():
     out = {
         "resolution_km": C.GRID_KM,
         "horizon_days": C.HORIZON_DIAS,
-        "definition_new": "no hotspots in the cell in the last 7 days",
+        "definition_new": "no hotspots in the cell in the last 7 days, all of them observed",
         "main_model_by_situation": parts,
         "share_of_test_fires_that_are_new": round(float(te["y"].sum() / test["y"].sum()), 4),
         "specialist_best_iteration": int(fitted.best_iteration),

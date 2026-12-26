@@ -77,3 +77,12 @@ def test_tramo_vacio_no_rompe_los_tipos(monkeypatch):
     monkeypatch.setattr(V, "_tramo", lambda *a, **k: next(tramos))
     f = V.focos_api("k", date(2026, 7, 27), date(2026, 8, 5), CELDAS)
     assert f["latitude"].dtype == "float64" and f["longitude"].dtype == "float64" and len(f) == 1
+
+
+def test_se_niega_si_el_satelite_dejo_de_transmitir(monkeypatch, pedidos):
+    """La API responde "0 focos" aunque el satelite este apagado: hay que
+    fallar en vez de predecir como si no hubiera fuego."""
+    monkeypatch.setattr(V, "disponibilidad", lambda key: disp(date(2026, 7, 31), date(2026, 6, 1)))   # NRT hasta 20-oct
+    V.focos_api("k", date(2026, 10, 18), date(2026, 10, 22), CELDAS)      # atraso normal
+    with pytest.raises(RuntimeError, match="no tiene datos desde 2026-10-20"):
+        V.focos_api("k", date(2026, 10, 18), date(2026, 10, 23), CELDAS)

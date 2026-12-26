@@ -10,12 +10,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from new_fires import at_threshold, bootstrap_diff, is_new  # noqa: E402
-
-
-def test_new_means_zero_hotspots_and_missing_history_is_not_new():
-    df = pd.DataFrame({"focos_7d": [0, 1, 12, np.nan]})
-    assert is_new(df).tolist() == [True, False, False, False]
+from new_fires import at_threshold, bootstrap_diff  # noqa: E402
 
 
 def test_precision_and_recall_at_threshold():
