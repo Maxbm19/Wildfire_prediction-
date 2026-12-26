@@ -75,7 +75,27 @@ Each model is best at its own scale. The finer models do add real spatial detail
 because spreading a coarse prediction over small cells does not even beat
 persistence. Weather is interpolated from POWER in both finer grids, so the extra
 detail comes from hotspots and, at 11 km, land use. How much land use contributes
-has not been measured yet.
+was measured later, on 2026 (next section).
+
+### A week ahead at 11 km
+
+[src/fine_data.py](../src/fine_data.py) builds the table and
+[src/week_ahead.py](../src/week_ahead.py) trains and scores.
+
+- **Same rows for the three questions.** A cell-day is kept only if all 14 days that
+  follow were observed. That removes 64 of the 291 days from 1 January to 18 October
+  2026, mostly in July and August.
+- **No answers from the next period.** The last 14 days of each training period are left out.
+- **Tuning.** Trees and threshold come from training without 2025 and validating on it.
+  Scores are the average of 3 seeds. Training uses every row with fire and a quarter of the
+  others with weight 4, to fit in 8 GB. Validation and test use every row.
+- **The 55 km comparison** is trained on the same days and questions, and each small cell
+  takes the risk of the large cell that contains its centre.
+- **Calibration.** Below 0.2 the 7-day probabilities match what happened. Above that they
+  are too high: rows between 0.4 and 0.6 average 0.49 and burned 41% of the time. 2026 had
+  less fire than the training years.
+- **Vegetation** has the same gap in 2025 as in the base experiment, so its value may be
+  underestimated.
 
 ## Live predictions
 
@@ -128,6 +148,5 @@ not include the cost of filling the gap with Open-Meteo.
 ## Ideas for next steps
 
 - Move live predictions to NOAA-20, checking first that it counts hotspots like Suomi NPP.
-- Try fuel, roads and population again on the 11 km grid, where cells differ more.
 - Use a separate alert threshold for cells without recent hotspots.
-- Predict 3 and 7 days ahead, using forecast weather.
+- Add forecast weather to the 7-day question, which now uses only what is known today.

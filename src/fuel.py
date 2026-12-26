@@ -111,17 +111,21 @@ def moisture_codes(temp, rh, wind, rain, month, start=(85.0, 6.0, 15.0),
 
 def dryness(df):
     """The three codes for every row of the dataset."""
-    wide = {c: df.pivot(index="fecha", columns="cell_id", values=c).ffill().bfill()
-            for c in WEATHER}
+    codes = dryness_wide({c: df.pivot(index="fecha", columns="cell_id", values=c) for c in WEATHER})
+    return pd.concat([w.stack().rename(n) for n, w in codes.items()], axis=1).reset_index()
+
+
+def dryness_wide(wide):
+    """The same from (and to) tables day x cell."""
+    wide = {c: wide[c].ffill().bfill() for c in WEATHER}
     temp, ref = wide["t2m_max"].to_numpy(), wide["t2m_max"]
     q = wide["qv2m"].to_numpy() / 1000
     e = q * wide["ps"].to_numpy() / (0.622 + 0.378 * q)            # vapour pressure, kPa
     rh = 100 * e / (0.6108 * np.exp(17.27 * temp / (temp + 237.3)))   # humidity at the hottest hour
     wind = wide["ws2m"].to_numpy() / 0.748 * 3.6                   # 2 m -> 10 m, m/s -> km/h
     codes = moisture_codes(temp, rh, wind, wide["prectotcorr"].to_numpy(), ref.index.month)
-    parts = [pd.DataFrame(a, ref.index, ref.columns).stack().rename(n).astype("float32")
-             for a, n in zip(codes, ("dry_ffmc", "dry_dmc", "dry_dc"))]
-    return pd.concat(parts, axis=1).reset_index()
+    return {n: pd.DataFrame(a, ref.index, ref.columns).astype("float32")
+            for a, n in zip(codes, ("dry_ffmc", "dry_dmc", "dry_dc"))}
 
 
 # --- pixels -> cells --------------------------------------------------------
@@ -243,6 +247,15 @@ def as_of(keys, veg):
 
 # --- roads, people and land use (static) ------------------------------------
 def static(cells):
+    """Roads, people and land use of each cell."""
+    out = roads_people(cells)
+    for tile in uso_suelo.mosaicos():
+        if not uso_suelo.ruta(tile).exists():
+            uso_suelo.bajar(tile)
+    return out.merge(uso_suelo.fracciones(cells, C.GRID_DLAT, C.GRID_DLON), on="cell_id")
+
+
+def roads_people(cells):
     where, ids = Cells(cells), cells["cell_id"].to_numpy()
     if not ROADS_ZIP.exists():
         descargar(ROADS_URL, ROADS_ZIP)
@@ -253,17 +266,19 @@ def static(cells):
         with rasterio.MemoryFile(io.BytesIO(z.read(asc)), ext=".asc") as mem, mem.open() as ds:
             lat, lon = lonlat_grid(ds)
             a = ds.read(1).astype(float)
-            s, n = where.sums(where.ids(lat, lon), a, a >= 0)
-    out = pd.DataFrame({"cell_id": ids, "hum_roads": (s / np.maximum(n, 1))[ids]})
+            if C.GRID_NATIVA:
+                s, n = where.sums(where.ids(lat, lon), a, a >= 0)
+                roads = (s / np.maximum(n, 1))[ids]
+            else:             # the pixel (~9 km) is about as large as the cell: take the nearest one
+                i, j = rasterio.transform.rowcol(ds.transform, cells["lon"].to_numpy(), cells["lat"].to_numpy())
+                roads = np.maximum(a[i, j], 0)
+    out = pd.DataFrame({"cell_id": ids, "hum_roads": roads})
     with rasterio.open(POP_TIF) as ds:
         lat, lon = lonlat_grid(ds)
         a = ds.read(1).astype(float)
         s, _ = where.sums(where.ids(lat, lon), a, a >= 0)
     out["hum_people"] = np.log1p(s)[ids]
-    for tile in uso_suelo.mosaicos():
-        if not uso_suelo.ruta(tile).exists():
-            uso_suelo.bajar(tile)
-    return out.merge(uso_suelo.fracciones(cells, C.GRID_DLAT, C.GRID_DLON), on="cell_id")
+    return out
 
 
 def main():

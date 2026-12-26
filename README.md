@@ -84,11 +84,44 @@ roads and population.
 Every 95% interval for the change includes zero. The likely reasons are that dryness
 is computed from weather the model already has, and that land use, roads and
 population do not change with time, while the model already knows which cell it is
-looking at. A cell of 55 × 65 km also averages away the detail that matters, so
-finer cells are the place to try them again.
+looking at. A cell of 55 × 65 km also averages away detail, so they were tried again
+on finer cells (next section).
 
 Full tables: [years and features](outputs/tables/recent_years.md),
 [new and continuing fires](outputs/tables/fire_types.md).
+
+### A week ahead, on smaller cells
+
+Large cells cannot say *where* a fire is, and one day is little notice. So the same
+experiment (train on 2023–2025, test on 2026) was repeated on 3,324 cells of
+11 × 11 km, with three questions: fire tomorrow, in the next 7 days, and in days 8 to
+14. Here a fire is *new* only if neither the cell nor the 8 cells around it had a
+hotspot in the last 7 days.
+
+![Risk for 19 to 25 October 2026 on large and small cells, and the cells that burned](outputs/figures/g010/week_ahead_map.png)
+
+*The week with the most cells on fire in the 2026 test. Each map gives the chance for
+its own cell size, so large cells are naturally darker.*
+
+![PR-AUC of the model and the simple rules for each question](outputs/figures/g010/week_ahead_scores.png)
+
+- **Small cells locate fire much better.** For the next 7 days the 11 km model scores
+  0.44, against 0.22 when each small cell takes the risk of its 55 km cell.
+- **A week is the more useful question, but not an easier one to rank.** PR-AUC goes up
+  partly because fire is more common in a week than in a day. A fairer measure is how
+  many new fires fall in the 10% of cell-days with the highest risk: 69% for tomorrow,
+  64% for the next 7 days and 66% for days 8 to 14. The usual rate for the cell and month
+  gets 41%, 47% and 51%. So new fires can be ranked two weeks ahead about as well as
+  one day ahead.
+- **It can now raise some alerts for new fires.** For tomorrow it raises none. For the
+  next 7 days it finds 8% of them and is right 32% of the time. For days 8 to 14 it is
+  11% and 34%. It still misses about nine in ten.
+- **Its advantage shrinks with time.** For days 8 to 14 in cells next to a recent
+  fire, the usual rate for the month does as well as the model (0.33 and 0.32).
+- **Fuel, land use, roads and people help little.** For the next 7 days there is a small
+  gain next to recent fires (0.308 to 0.316) and no clear change overall.
+
+[Full table](outputs/tables/g010/week_ahead.md).
 
 ### The main model, 2024–2025
 
@@ -127,6 +160,7 @@ The 2026 results also need a free
 
 ```bash
 uv run snakemake -c1 season_2026
+WF_RES=010 uv run snakemake -c1 week_ahead    # 11 km cells, after season_2026
 ```
 
 The first run downloads about 320 MB of hotspots plus the weather data and takes
@@ -155,6 +189,7 @@ Department boundary ────┘
 | [src/build_dataset.py](src/build_dataset.py) | Builds the cell × day table |
 | [src/train.py](src/train.py) | Model, baselines, metrics and figures |
 | [src/recent_years.py](src/recent_years.py) | Train on recent years, test on 2026, with and without the extra features |
+| [src/week_ahead.py](src/week_ahead.py) | The 11 km experiment: tomorrow, next 7 days and days 8 to 14 |
 | [src/fire_types.py](src/fire_types.py) | How new and continuing fires behave |
 | [src/fuel.py](src/fuel.py) | Fuel dryness, vegetation, land use, roads and population |
 | [src/satellite.py](src/satellite.py) | Finds the days when the satellite was not working |
@@ -168,8 +203,8 @@ Most code comments and the dashboard are in Spanish.
 
 - **A hotspot is not always a wildfire.** It can be a planned agricultural burn
   (*chaqueo*), and clouds or thick smoke can hide a real fire.
-- **The cells are large.** They can rank regions, not locate a fire. Finer grids
-  (27 and 11 km) are covered in the [technical notes](docs/technical-notes.md).
+- **The main model's cells are large.** They can rank regions, not locate a fire. The
+  11 km cells are better at that, but their weather still comes from a 55 km grid.
 - **The scores use observed weather**, not forecasts, so live performance should be
   somewhat lower.
 - **"New" and "continuing" describe the cell, not the flames.** A new fire may have

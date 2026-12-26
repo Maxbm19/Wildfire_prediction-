@@ -2,7 +2,8 @@
 
 > La portada del repo está en inglés: [README.md](../README.md). Ahí está también el
 > análisis de **fuego nuevo y fuego que continúa**, el modelo entrenado con 2023–2025 y
-> medido en 2026, y la prueba con combustible, caminos y población, posteriores a este texto.
+> medido en 2026, la prueba con combustible, caminos y población, y la predicción **a una
+> semana en cuadros de 11 km**, posteriores a este texto.
 >
 > Suomi NPP dejó de transmitir el 2 de noviembre de 2026: la predicción en vivo se detiene
 > con un aviso hasta que el proyecto use otro satélite.
