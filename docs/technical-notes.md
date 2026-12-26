@@ -28,6 +28,31 @@ maximises F1 on the validation years.
 
 PR-AUC depends on how common fire is, so the two years are not directly comparable.
 
+## The 2026 experiment
+
+[src/recent_years.py](../src/recent_years.py) looks no further back than 2019 and never
+uses 2026 to decide anything.
+
+- **Tuning.** For each set of training years, the number of trees and the alert
+  threshold are chosen by training without 2025 and validating on it. The model is then
+  trained again with 2025 included. Every score is the average of 5 seeds' predictions,
+  and the intervals come from a bootstrap over whole weeks.
+- **2026 rows.** They are built with the same code as the main dataset. Hotspots are
+  the standard version until 30 September and near real time for October.
+- **Outages.** A day from June to November without a single hotspot in Bolivia counts
+  as an outage. A second satellite (NOAA-20) saw more than 40 hotspots on 46 of the 66
+  days this rule finds, and fewer than 10 on the other 20. Cell-days whose next day was
+  not observed are dropped, and a cell counts as new only if all 7 previous days were
+  observed. The main metrics in `metricas.md` do not apply this correction: with it, the
+  2024–2025 PR-AUC goes from 0.784 to 0.798.
+- **Vegetation.** Each MODIS composite is used 20 days after it starts, so the model
+  never sees the future. "Normal" for the season is the 2019–2022 average.
+  Planetary Computer has no composites from mid-July to mid-November 2025, so the
+  vegetation features are missing from September to early December of that year. This
+  may hide part of their value.
+- **Roads and people.** GRIP4 road density and WorldPop 2012 population, both fixed in
+  time.
+
 ## Finer grids
 
 ```bash
@@ -73,6 +98,10 @@ scripts/diario.sh                     # all three, with a log
   multiplied by 24. Nothing failed, but the model would have seen a soaked Santa
   Cruz. `predict.py` now compares each variable with its historical range and stops
   if it looks wrong.
+- **Refusing a silent satellite.** Suomi NPP stopped sending data on 2 November 2026,
+  and the FIRMS API kept answering "0 hotspots" without an error. Live mode now stops
+  if the satellite has no data for more than 2 days. **It cannot predict today until it
+  uses another satellite**, such as NOAA-20.
 - **Drift against the same season.** Weather and fire are so seasonal that comparing
   October with a full year always shows drift. `drift.py` compares with the same
   dates of each training year.
@@ -89,13 +118,16 @@ not include the cost of filling the gap with Open-Meteo.
   sources, weather adjustment, finer grids and land use.
 - [test_new_fires.py](../tests/test_new_fires.py): the new-fire split, alert metrics
   and bootstrap.
+- [test_fuel.py](../tests/test_fuel.py) and
+  [test_satellite.py](../tests/test_satellite.py): fuel dryness codes, vegetation dates,
+  outages and the new or continuing split.
 - [test_drift.py](../tests/test_drift.py),
   [test_fuentes_vivo.py](../tests/test_fuentes_vivo.py) and
   [test_app.py](../tests/test_app.py): drift, live sources and the dashboard.
 
 ## Ideas for next steps
 
-- Add distance to roads and settlements, yearly land use (MapBiomas Bolivia) and
-  vegetation condition (NDVI), then measure them on new fires only.
+- Move live predictions to NOAA-20, checking first that it counts hotspots like Suomi NPP.
+- Try fuel, roads and population again on the 11 km grid, where cells differ more.
 - Use a separate alert threshold for cells without recent hotspots.
 - Predict 3 and 7 days ahead, using forecast weather.

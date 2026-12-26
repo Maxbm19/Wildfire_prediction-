@@ -1,0 +1,130 @@
+{
+  "period": [
+    "2023-01-01",
+    "2026-10-31"
+  ],
+  "share_of_fire_days": {
+    "continuing": 0.91,
+    "new": 0.09
+  },
+  "chance_by_days_since_last_hotspot": {
+    "today": {
+      "rate": 0.6652,
+      "rows": 32159
+    },
+    "1": {
+      "rate": 0.2824,
+      "rows": 10660
+    },
+    "2": {
+      "rate": 0.2239,
+      "rows": 7655
+    },
+    "3": {
+      "rate": 0.1871,
+      "rows": 5949
+    },
+    "4-6": {
+      "rate": 0.1529,
+      "rows": 12693
+    },
+    "7-14": {
+      "rate": 0.0881,
+      "rows": 16515
+    },
+    "15-30": {
+      "rate": 0.0448,
+      "rows": 16038
+    },
+    "31-90": {
+      "rate": 0.0179,
+      "rows": 25641
+    },
+    "over 90": {
+      "rate": 0.0056,
+      "rows": 45728
+    }
+  },
+  "cells_with_fire_per_day_by_month": {
+    "1": {
+      "continuing": 11.58,
+      "new": 2.69
+    },
+    "2": {
+      "continuing": 7.96,
+      "new": 2.15
+    },
+    "3": {
+      "continuing": 6.36,
+      "new": 1.92
+    },
+    "4": {
+      "continuing": 5.35,
+      "new": 2.12
+    },
+    "5": {
+      "continuing": 11.08,
+      "new": 2.45
+    },
+    "6": {
+      "continuing": 21.21,
+      "new": 2.13
+    },
+    "7": {
+      "continuing": 33.7,
+      "new": 1.64
+    },
+    "8": {
+      "continuing": 34.63,
+      "new": 1.81
+    },
+    "9": {
+      "continuing": 41.63,
+      "new": 2.02
+    },
+    "10": {
+      "continuing": 38.32,
+      "new": 2.01
+    },
+    "11": {
+      "continuing": 31.88,
+      "new": 2.22
+    },
+    "12": {
+      "continuing": 16.27,
+      "new": 2.25
+    }
+  },
+  "new_fires_that_burn_again_within_7_days": 0.6192,
+  "new_fires_followed": 2673,
+  "drivers_shap_std": {
+    "Dryness of the fuel": {
+      "continuing": 0.06340000033378601,
+      "new": 0.08699999749660492
+    },
+    "Fires nearby": {
+      "continuing": 0.2581999897956848,
+      "new": 0.2264000028371811
+    },
+    "Past fires in the cell": {
+      "continuing": 1.2956000566482544,
+      "new": 0.9966999888420105
+    },
+    "Place: land use, roads, people, position": {
+      "continuing": 0.2110999971628189,
+      "new": 0.38609999418258667
+    },
+    "Time of year": {
+      "continuing": 0.15060000121593475,
+      "new": 0.10599999874830246
+    },
+    "Vegetation (satellite)": {
+      "continuing": 0.032600000500679016,
+      "new": 0.033399999141693115
+    },
+    "Weather": {
+      "continuing": 0.5525000095367432,
+      "new": 0.43700000643730164
+    }
+  }
+}

@@ -153,6 +153,12 @@ TRAIN_YEARS = list(range(2012, 2022))
 VALID_YEARS = [2022, 2023]
 TEST_YEARS = [2024, 2025]   # 2024 fue el anio record de incendios en Bolivia
 
+# Second question: train on recent years only and test on 2026, a year that no
+# decision of this project has seen (season_2026.py, recent_years.py).
+RECENT_YEARS = [2023, 2024, 2025]
+HISTORY_FROM = 2019      # the 2026 experiment (fuel.py, recent_years.py) looks no further back
+DATASET_2026 = DATA_PROC / "dataset_2026.parquet"
+
 MODEL_PATH = _R["MODEL_PATH"]
 METRICS_JSON = _R["METRICS_JSON"]
 

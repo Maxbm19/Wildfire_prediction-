@@ -1,116 +1,116 @@
 {
   "resolution_km": "55 × 65",
   "horizon_days": 1,
-  "definition_new": "no hotspots in the cell in the last 7 days",
+  "definition_new": "no hotspots in the cell in the last 7 days, all of them observed",
   "main_model_by_situation": {
     "all": {
-      "rows": 96360,
-      "pr_auc": 0.7841,
-      "roc_auc": 0.9287,
-      "recall_top10": 0.4712,
-      "recall_top10_max": 0.5477,
-      "tasa_base": 0.1826,
-      "brier": 0.0756,
+      "rows": 93852,
+      "pr_auc": 0.798,
+      "roc_auc": 0.9311,
+      "recall_top10": 0.4665,
+      "recall_top10_max": 0.5335,
+      "tasa_base": 0.1875,
+      "brier": 0.0752,
       "alerts": {
         "threshold": 0.3459,
-        "alerts": 19880,
-        "precision": 0.6598,
+        "alerts": 19335,
+        "precision": 0.6784,
         "recall": 0.7455
       }
     },
     "ongoing": {
-      "rows": 38344,
-      "pr_auc": 0.825,
-      "roc_auc": 0.8546,
-      "recall_top10": 0.2321,
-      "recall_top10_max": 0.242,
-      "tasa_base": 0.4133,
-      "brier": 0.1501,
+      "rows": 37229,
+      "pr_auc": 0.8388,
+      "roc_auc": 0.8586,
+      "recall_top10": 0.2292,
+      "recall_top10_max": 0.2349,
+      "tasa_base": 0.4257,
+      "brier": 0.1488,
       "alerts": {
         "threshold": 0.3459,
-        "alerts": 19554,
-        "precision": 0.6643,
+        "alerts": 19032,
+        "precision": 0.6825,
         "recall": 0.8195
       }
     },
     "new": {
-      "rows": 58016,
-      "pr_auc": 0.1986,
-      "roc_auc": 0.8607,
-      "recall_top10": 0.5453,
+      "rows": 53563,
+      "pr_auc": 0.1832,
+      "roc_auc": 0.8568,
+      "recall_top10": 0.535,
       "recall_top10_max": 1.0,
-      "tasa_base": 0.0301,
-      "brier": 0.0263,
+      "tasa_base": 0.0283,
+      "brier": 0.025,
       "alerts": {
         "threshold": 0.3459,
-        "alerts": 326,
-        "precision": 0.3896,
-        "recall": 0.0728
+        "alerts": 219,
+        "precision": 0.3836,
+        "recall": 0.0555
       }
     }
   },
-  "share_of_test_fires_that_are_new": 0.0991,
-  "specialist_best_iteration": 176,
+  "share_of_test_fires_that_are_new": 0.0861,
+  "specialist_best_iteration": 317,
   "new_fires": {
     "specialist model": {
-      "pr_auc": 0.2043,
-      "roc_auc": 0.8616,
-      "recall_top10": 0.5424,
+      "pr_auc": 0.1822,
+      "roc_auc": 0.8571,
+      "recall_top10": 0.5363,
       "recall_top10_max": 1.0,
-      "tasa_base": 0.0301,
-      "brier": 0.0263,
+      "tasa_base": 0.0283,
+      "brier": 0.0251,
       "alerts": {
-        "threshold": 0.138,
-        "alerts": 3236,
-        "precision": 0.2074,
-        "recall": 0.3847
+        "threshold": 0.1253,
+        "alerts": 2996,
+        "precision": 0.1989,
+        "recall": 0.3937
       }
     },
     "main model": {
-      "pr_auc": 0.1986,
-      "roc_auc": 0.8607,
-      "recall_top10": 0.5453,
+      "pr_auc": 0.1832,
+      "roc_auc": 0.8568,
+      "recall_top10": 0.535,
       "recall_top10_max": 1.0,
-      "tasa_base": 0.0301,
-      "brier": 0.0263,
+      "tasa_base": 0.0283,
+      "brier": 0.025,
       "alerts": {
-        "threshold": 0.1302,
-        "alerts": 3359,
-        "precision": 0.2072,
-        "recall": 0.3991
+        "threshold": 0.1268,
+        "alerts": 2907,
+        "precision": 0.1981,
+        "recall": 0.3804
       }
     },
     "neighbours, last 7 days": {
-      "pr_auc": 0.0522,
-      "roc_auc": 0.6932,
-      "recall_top10": 0.1846,
+      "pr_auc": 0.0507,
+      "roc_auc": 0.7015,
+      "recall_top10": 0.1948,
       "recall_top10_max": 1.0,
-      "tasa_base": 0.0301,
+      "tasa_base": 0.0283,
       "alerts": {
         "threshold": 40.0,
-        "alerts": 9968,
-        "precision": 0.0597,
-        "recall": 0.3412
+        "alerts": 8800,
+        "precision": 0.0589,
+        "recall": 0.3421
       }
     },
     "climatology (cell and month)": {
-      "pr_auc": 0.1099,
-      "roc_auc": 0.8052,
-      "recall_top10": 0.3939,
+      "pr_auc": 0.1022,
+      "roc_auc": 0.7967,
+      "recall_top10": 0.3771,
       "recall_top10_max": 1.0,
-      "tasa_base": 0.0301,
-      "brier": 0.0288,
+      "tasa_base": 0.0283,
+      "brier": 0.0275,
       "alerts": {
-        "threshold": 0.0806,
-        "alerts": 6745,
-        "precision": 0.1145,
-        "recall": 0.4427
+        "threshold": 0.0811,
+        "alerts": 6105,
+        "precision": 0.1038,
+        "recall": 0.4188
       }
     }
   },
-  "specialist_minus_main_pr_auc": 0.0057,
+  "specialist_minus_main_pr_auc": -0.001,
   "specialist_minus_main_pr_auc_95ci": [
-    -0.0017,
-    0.014
+    -0.0099,
+    0.0065
   ]
 }

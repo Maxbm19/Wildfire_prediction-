@@ -1,4 +1,4 @@
-# Snakefile — pipeline de Wildfire_prediction
+# Snakefile — pipeline de wildfire-prediction
 # =====================================================================
 # Datos NASA (FIRMS + POWER) -> panel celda x dia -> XGBoost. Correr con uv:
 #     uv run snakemake -c1            # ejecuta todo lo que falte
@@ -8,6 +8,8 @@
 #                                     # mismos crudos, productos en carpetas g025/
 #     WF_RES=010 uv run snakemake -c1 # cuadros de ~11 km + uso de suelo (WorldCover);
 #                                     # compara contra la base y la de 27 km (correrlas antes)
+#     uv run snakemake -c1 season_2026  # entrena con 2023-2025 y mide en 2026; aparte
+#                                     # porque necesita una clave gratis de FIRMS en .env
 #
 # -c1 a proposito: las descargas van en serie para no saturar los APIs
 # de la NASA (la doc de POWER advierte bloqueos por exceso de requests).
@@ -16,7 +18,8 @@
 #   firms/viirs-snpp_{anio}_Bolivia.csv  <- NASA FIRMS, archivo anual por pais
 #   power/{PARAM}_{anio}.csv             <- NASA POWER, API diario regional (AG)
 #   geoBoundaries-BOL-ADM1_simplified.geojson <- geoBoundaries (dominio publico)
-#   worldcover/worldcover_2021_{mosaico}_x8.tif <- ESA WorldCover 2021 (solo WF_RES=010)
+#   worldcover/worldcover_2021_{mosaico}_x8.tif <- ESA WorldCover 2021 (WF_RES=010 y season_2026)
+#   modis/, grip4_density_total.zip, worldpop_bol_2012_1km.tif <- src/fuel.py (solo season_2026)
 import sys
 
 sys.path.insert(0, "src")
@@ -119,10 +122,61 @@ rule comparar:
 # 7. Solo la grilla base: cuanto acierta el modelo en fuego NUEVO (celdas sin focos en 7 dias)
 rule new_fires:
     input:
-        f"{PROC}/dataset.parquet", MODEL, f"{TAB}/metricas.json", "src/new_fires.py",
+        f"{PROC}/dataset.parquet", MODEL, f"{TAB}/metricas.json", "src/new_fires.py", "src/satellite.py",
     output:
         f"{TAB}/new_fires.md",
         f"{TAB}/new_fires.json",
         f"{FIG}/new_fires.png",
     shell:
         f"{PY} src/new_fires.py"
+
+# 8. Opcional, solo la grilla base: entrenar con 2023-2025 y medir en 2026.
+#    Necesita FIRMS_MAP_KEY en .env; por eso no esta en `all`.
+if C.GRID_NATIVA:
+    rule season_2026:
+        input:
+            f"{TAB}/recent_years.md",
+            f"{TAB}/fire_types.md",
+
+    rule data_2026:
+        input:
+            f"{PROC}/dataset.parquet", "src/season_2026.py",
+        output:
+            f"{PROC}/dataset_2026.parquet",
+            f"{PROC}/focos_2026.parquet",
+            f"{TAB}/season_2026.json",
+        shell:
+            f"{PY} src/season_2026.py"
+
+    # sequedad del combustible, vegetacion, uso de suelo, caminos y poblacion
+    rule fuel:
+        input:
+            f"{PROC}/dataset.parquet", f"{PROC}/dataset_2026.parquet", "src/fuel.py",
+        output:
+            f"{PROC}/context.parquet",
+        shell:
+            f"{PY} src/fuel.py"
+
+    rule recent_years:
+        input:
+            f"{PROC}/dataset.parquet", f"{PROC}/dataset_2026.parquet", f"{PROC}/focos_2026.parquet",
+            f"{PROC}/context.parquet", "src/recent_years.py", "src/satellite.py",
+        output:
+            f"{TAB}/recent_years.md",
+            f"{TAB}/recent_years.json",
+            f"{FIG}/recent_years.png",
+            f"{PROC}/predictions_2026.parquet",
+            expand("models/recent/seed{i}.json", i=range(5)),
+        shell:
+            f"{PY} src/recent_years.py"
+
+    rule fire_types:
+        input:
+            f"{TAB}/recent_years.md", expand("models/recent/seed{i}.json", i=range(5)), "src/fire_types.py",
+        output:
+            f"{TAB}/fire_types.md",
+            f"{TAB}/fire_types.json",
+            f"{FIG}/fire_types.png",
+            f"{FIG}/fire_drivers.png",
+        shell:
+            f"{PY} src/fire_types.py"

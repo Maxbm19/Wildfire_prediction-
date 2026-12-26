@@ -1,11 +1,11 @@
 # Next-day fire prediction in Santa Cruz, Bolivia
 
-[![tests](https://github.com/Maxbm19/Wildfire_prediction-/actions/workflows/tests.yml/badge.svg)](https://github.com/Maxbm19/Wildfire_prediction-/actions/workflows/tests.yml)
+[![tests](https://github.com/Maxbm19/wildfire-prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/Maxbm19/wildfire-prediction/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Will a satellite see fire in this area tomorrow? This project answers that for
 132 cells (about 55 × 65 km each) covering the department of Santa Cruz, using
-14 years of open NASA data and an XGBoost model. It then asks a harder question:
+open NASA data and an XGBoost model. It then asks a harder question:
 **how much of that skill is anticipating new fires, and how much is noticing that
 places already burning keep burning?**
 
@@ -22,11 +22,79 @@ places already burning keep burning?**
 period, using data up to the day before. Darker red is higher risk, a black border
 is an alert, and the dots are the hotspots the satellite then detected.*
 
-## Results
+## Results on 2026
 
-The model is trained on 2012–2021, tuned on 2022–2023 and tested on 2024–2025.
-In the test years, 18.3% of cell-days have fire, so a random model would score a
-PR-AUC of about 0.18.
+The model is trained on 2023–2025 and tested on January to October 2026, a year
+that was not used for any decision. Fire was seen on 13% of those cell-days, so a
+random model would score a PR-AUC of about 0.13.
+
+| PR-AUC on 2026 | All | Fires that continue | New fires |
+|---|---|---|---|
+| **XGBoost, trained on 2023–2025** | **0.692** | **0.748** | 0.171 |
+| XGBoost, trained on 2019–2025 | 0.690 | 0.745 | **0.182** |
+| Usual rate for that cell and month | 0.534 | 0.604 | 0.097 |
+| Hotspots in the cell in the last 7 days | 0.521 | 0.587 | 0.027 |
+
+**Three recent years are enough overall.** The extra years only help with new
+fires, and only a little: the difference is about 0.01 (95% interval 0.004 to
+0.017). New fires are rare, so extra examples probably help.
+
+### New fires and fires that continue
+
+A fire is *continuing* if the same cell had a hotspot in the last 7 days, and *new*
+if it had none.
+
+![Chance of fire by days since the last hotspot, fires by month, and where new fires appear](outputs/figures/fire_types.png)
+
+- **Most fire is fire that continues.** From 2023 to 2026, 91% of the cell-days with
+  fire were continuing and 9% were new.
+- **The chance drops fast.** If a cell burned today, the chance of fire tomorrow is
+  67%. After one quiet day it is 28%, and after a month it is about 2%.
+- **New fires happen all year.** About two cells a day have one in every month. The
+  dry season is different because fires keep burning: from 5 continuing cells a day
+  in April to 42 in September.
+- **A new fire often stays.** In 62% of cases the cell has hotspots again within the
+  next 7 days.
+
+This is why an average score is misleading. With the same alert threshold, chosen on
+2025:
+
+| Cell in the last 7 days | Alerts that were right | Fires that got an alert |
+|---|---|---|
+| Had hotspots | 64% | 73% |
+| Had none (new fires) | 33% | **2%** |
+
+The model ranks new fires better than chance, but it almost never raises an alert
+for one.
+
+### Do fuel, roads and people help?
+
+Not at this scale. Four groups of features were added to the 2023–2025 model: dryness
+of the fuel (Canadian Fire Weather Index codes), satellite vegetation, land use, and
+roads and population.
+
+| Added to the model | All | Fires that continue | New fires |
+|---|---|---|---|
+| Nothing | 0.692 | 0.748 | 0.171 |
+| Dryness of the fuel | 0.692 | 0.748 | 0.172 |
+| Vegetation | 0.692 | 0.748 | 0.171 |
+| Land use, roads, people | 0.692 | 0.748 | 0.176 |
+| All of them | 0.693 | 0.748 | 0.175 |
+
+Every 95% interval for the change includes zero. The likely reasons are that dryness
+is computed from weather the model already has, and that land use, roads and
+population do not change with time, while the model already knows which cell it is
+looking at. A cell of 55 × 65 km also averages away the detail that matters, so
+finer cells are the place to try them again.
+
+Full tables: [years and features](outputs/tables/recent_years.md),
+[new and continuing fires](outputs/tables/fire_types.md).
+
+### The main model, 2024–2025
+
+The default pipeline needs no API key. It trains on 2012–2021, is tuned on 2022–2023
+and is tested on 2024–2025, when 18% of cell-days had fire. It powers the dashboard
+and the map above.
 
 | Test 2024–2025 | PR-AUC | ROC-AUC |
 |---|---|---|
@@ -34,33 +102,10 @@ PR-AUC of about 0.18.
 | Persistence (hotspots in the cell in the last 7 days) | 0.649 | 0.877 |
 | Climatology (historical rate for that cell and month) | 0.535 | 0.844 |
 
-At its alert threshold, 66% of alerts are right and 75% of the cell-days with fire
-get an alert.
-
-### New fires are much harder
-
-Those averages hide a split. Here is the same model and threshold, separated by
-whether the cell had any hotspot in the previous 7 days:
-
-| Cell in the last 7 days | Cell-days | With fire | PR-AUC | Alerts that were right | Fire days that got an alert |
-|---|---|---|---|---|---|
-| Had hotspots | 38,344 | 41.3% | 0.825 | 66% | 82% |
-| Had none (new fires) | 58,016 | 3.0% | 0.199 | 39% | **7%** |
-
-![Alerts on ongoing and new fires, and PR-AUC on new fires for each model](outputs/figures/new_fires.png)
-
-- **The headline score comes mostly from fire that continues.** Only 10% of the
-  fire days in the test period are new, and the model gives an alert for 7% of them.
-- **It still knows something about new fires.** Its PR-AUC there is 0.199, against
-  0.110 for climatology and 0.030 for chance.
-- **Training a model only on new fires did not help.** It scores 0.204, a
-  difference of +0.006 with a 95% interval of −0.002 to +0.014.
-- **The alert threshold matters more than the model.** With a threshold chosen
-  for new fires, the original model catches 40% of them, but only 21% of
-  those alerts are right.
-
-Reproduce it with `uv run python src/new_fires.py`. The full table is in
-[outputs/tables/new_fires.md](outputs/tables/new_fires.md).
+PR-AUC depends on how common fire is, so 0.784 here and 0.692 in 2026 are not
+directly comparable. It shows the same pattern: 82% of continuing fires get an alert,
+and 6% of new ones. A model trained only on new fires did no better
+([table](outputs/tables/new_fires.md)).
 
 ## Run it
 
@@ -68,16 +113,24 @@ You need [uv](https://docs.astral.sh/uv/). On an Apple Silicon Mac, XGBoost also
 needs `brew install libomp`.
 
 ```bash
-git clone https://github.com/Maxbm19/Wildfire_prediction-.git
-cd Wildfire_prediction-
+git clone https://github.com/Maxbm19/wildfire-prediction.git
+cd wildfire-prediction
 uv sync
 uv run snakemake -c1          # download the data, build the dataset, train, evaluate
 uv run python src/app.py      # local dashboard at http://127.0.0.1:8050
 uv run pytest                 # tests that need the data are skipped if it is missing
 ```
 
+The 2026 results also need a free
+[FIRMS key](https://firms.modaps.eosdis.nasa.gov/api/map_key/) in `.env` (copy
+`.env.example`):
+
+```bash
+uv run snakemake -c1 season_2026
+```
+
 The first run downloads about 320 MB of hotspots plus the weather data and takes
-15–20 minutes. It needs no API key and runs on a laptop with 8 GB of RAM.
+15–20 minutes. It runs on a laptop with 8 GB of RAM.
 
 ## How it works
 
@@ -101,7 +154,11 @@ Department boundary ────┘
 | [src/config.py](src/config.py) | Area, years, features and split |
 | [src/build_dataset.py](src/build_dataset.py) | Builds the cell × day table |
 | [src/train.py](src/train.py) | Model, baselines, metrics and figures |
-| [src/new_fires.py](src/new_fires.py) | The new-fire analysis |
+| [src/recent_years.py](src/recent_years.py) | Train on recent years, test on 2026, with and without the extra features |
+| [src/fire_types.py](src/fire_types.py) | How new and continuing fires behave |
+| [src/fuel.py](src/fuel.py) | Fuel dryness, vegetation, land use, roads and population |
+| [src/satellite.py](src/satellite.py) | Finds the days when the satellite was not working |
+| [src/new_fires.py](src/new_fires.py) | The new-fire analysis of the main model |
 | [src/app.py](src/app.py) | Dashboard, with the reasons behind each prediction |
 | [docs/technical-notes.md](docs/technical-notes.md) | Finer grids, live predictions, data checks and drift |
 
@@ -115,10 +172,15 @@ Most code comments and the dashboard are in Spanish.
   (27 and 11 km) are covered in the [technical notes](docs/technical-notes.md).
 - **The scores use observed weather**, not forecasts, so live performance should be
   somewhat lower.
-- **"New" means 7 days without a hotspot in that cell.** The fire may have spread
-  from the cell next door.
-- **Roads, settlements and vegetation condition are not included.** They may matter
-  most for new fires, because people start many of them.
+- **"New" and "continuing" describe the cell, not the flames.** A new fire may have
+  spread from the cell next door, and a continuing one may be a different fire in the
+  same cell.
+- **The satellite is not always working.** Days without data look like days without
+  fire. The 2026 results and the new-fire analysis leave out the outages they can
+  detect, but the 2024–2025 table above does not.
+- **Suomi NPP, the satellite used here, stopped sending data on 2 November 2026.**
+  The 2026 test ends there, and live predictions stop with an error until the project
+  moves to another satellite.
 
 ## Related work
 
@@ -137,7 +199,11 @@ The code is under the [MIT licence](LICENSE). The data is downloaded from its
 sources and keeps their terms: [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/),
 [NASA POWER](https://power.larc.nasa.gov/),
 [geoBoundaries](https://www.geoboundaries.org/),
-[ESA WorldCover](https://esa-worldcover.org/) (CC BY 4.0, 11 km grid only) and
+[ESA WorldCover](https://esa-worldcover.org/) (CC BY 4.0) and
 [Open-Meteo](https://open-meteo.com/) (live mode only, free for non-commercial use).
+The 2026 experiment adds MODIS MOD13A1 vegetation from the
+[Planetary Computer](https://planetarycomputer.microsoft.com/dataset/modis-13A1-061),
+[GRIP4](https://www.globio.info/download-grip-dataset) roads and
+[WorldPop](https://www.worldpop.org/) population (CC BY 4.0).
 
 Found a mistake or have an idea? Open an issue. Pull requests are welcome.
